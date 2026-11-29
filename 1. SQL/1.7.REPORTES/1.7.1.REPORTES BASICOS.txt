@@ -1,0 +1,118 @@
+CREATE OR REPLACE PROCEDURE sp_rep_b01_catalogo_categoria(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT c.nombre AS categoria, l.titulo, a.nombre AS autor, l.anio_publicacion AS anio,
+           l.ejemplares_disponibles AS disponibles, l.ejemplares_total AS total,
+           fn_stock_estado(l.ejemplares_disponibles, l.ejemplares_total) AS estado_stock
+      FROM libros l
+      JOIN categorias c ON c.id_categoria = l.id_categoria
+      JOIN autores a    ON a.id_autor = l.id_autor
+     ORDER BY c.nombre, l.titulo;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b02_socios_programa(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT programa, tipo, COUNT(*) AS socios,
+           SUM(CASE WHEN estado = 'ACTIVO' THEN 1 ELSE 0 END) AS activos
+      FROM socios
+     GROUP BY programa, tipo
+     ORDER BY socios DESC, programa;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b03_stock_bajo(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT l.titulo, a.nombre AS autor, l.ejemplares_total AS total,
+           l.ejemplares_disponibles AS disponibles,
+           fn_stock_estado(l.ejemplares_disponibles, l.ejemplares_total) AS estado_stock
+      FROM libros l JOIN autores a ON a.id_autor = l.id_autor
+     WHERE fn_stock_estado(l.ejemplares_disponibles, l.ejemplares_total) <> 'NORMAL'
+     ORDER BY l.ejemplares_disponibles, l.titulo;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b04_prestamos_activos(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT s.codigo_alumno, s.apellidos || ', ' || s.nombres AS socio, l.titulo AS libro,
+           TO_CHAR(p.fecha_prestamo, 'YYYY-MM-DD') AS fecha_prestamo,
+           TO_CHAR(p.fecha_vencimiento, 'YYYY-MM-DD') AS vencimiento,
+           fn_dias_atraso(p.fecha_vencimiento, NULL) AS dias_atraso,
+           fn_calcular_multa(fn_dias_atraso(p.fecha_vencimiento, NULL), s.tipo) AS multa_estimada
+      FROM prestamos p
+      JOIN socios s ON s.id_socio = p.id_socio
+      JOIN libros l ON l.id_libro = p.id_libro
+     WHERE p.estado = 'ACTIVO'
+     ORDER BY dias_atraso DESC, p.fecha_vencimiento;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b05_multas_pendientes(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT s.codigo_alumno, s.apellidos || ', ' || s.nombres AS socio, l.titulo AS libro,
+           m.dias_atraso, m.monto, TO_CHAR(m.fecha_multa, 'YYYY-MM-DD') AS fecha_multa,
+           TRUNC(SYSDATE) - TRUNC(m.fecha_multa) AS dias_sin_pagar
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN socios s    ON s.id_socio = p.id_socio
+      JOIN libros l    ON l.id_libro = p.id_libro
+     WHERE m.pagada = 'N'
+     ORDER BY m.fecha_multa;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b06_autores_nacionalidad(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT NVL(a.nacionalidad, 'Sin dato') AS nacionalidad,
+           COUNT(DISTINCT a.id_autor) AS autores, COUNT(l.id_libro) AS libros
+      FROM autores a LEFT JOIN libros l ON l.id_autor = a.id_autor
+     GROUP BY NVL(a.nacionalidad, 'Sin dato')
+     ORDER BY libros DESC, nacionalidad;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b07_editoriales_titulos(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT e.nombre AS editorial, e.pais, COUNT(l.id_libro) AS titulos,
+           NVL(SUM(l.ejemplares_total), 0) AS ejemplares
+      FROM editoriales e LEFT JOIN libros l ON l.id_editorial = e.id_editorial
+     GROUP BY e.nombre, e.pais
+     ORDER BY titulos DESC, e.nombre;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b08_libros_decada(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT TRUNC(anio_publicacion, -1) || 's' AS decada, COUNT(*) AS libros,
+           SUM(ejemplares_total) AS ejemplares
+      FROM libros
+     WHERE anio_publicacion IS NOT NULL
+     GROUP BY TRUNC(anio_publicacion, -1)
+     ORDER BY TRUNC(anio_publicacion, -1);
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b09_ultimas_devoluciones(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT TO_CHAR(p.fecha_devolucion, 'YYYY-MM-DD') AS fecha_devolucion,
+           s.codigo_alumno, s.apellidos || ', ' || s.nombres AS socio, l.titulo AS libro,
+           fn_dias_atraso(p.fecha_vencimiento, p.fecha_devolucion) AS dias_atraso
+      FROM prestamos p
+      JOIN socios s ON s.id_socio = p.id_socio
+      JOIN libros l ON l.id_libro = p.id_libro
+     WHERE p.estado = 'DEVUELTO'
+     ORDER BY p.fecha_devolucion DESC, p.id_prestamo DESC
+     FETCH FIRST 30 ROWS ONLY;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_b10_ingresos_6_meses(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT TO_CHAR(d, 'YYYY-MM') AS mes,
+           fn_ingresos_mes(EXTRACT(YEAR FROM d), EXTRACT(MONTH FROM d)) AS cobrado,
+           (SELECT NVL(SUM(m.monto), 0) FROM multas m
+             WHERE m.fecha_multa >= d AND m.fecha_multa < ADD_MONTHS(d, 1)) AS generado
+      FROM (SELECT ADD_MONTHS(TRUNC(SYSDATE, 'MM'), 1 - LEVEL) AS d FROM dual CONNECT BY LEVEL <= 6)
+     ORDER BY d DESC;
+END;
+/

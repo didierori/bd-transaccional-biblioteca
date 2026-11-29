@@ -1,0 +1,96 @@
+CREATE OR REPLACE TRIGGER trg_aud_prestamos
+AFTER INSERT OR UPDATE OR DELETE ON prestamos
+FOR EACH ROW
+DECLARE
+  v_op VARCHAR2(10);
+BEGIN
+  v_op := CASE WHEN INSERTING THEN 'INSERT' WHEN UPDATING THEN 'UPDATE' ELSE 'DELETE' END;
+  INSERT INTO aud_prestamos(operacion, id_prestamo, id_libro, id_socio, estado_ant, estado_nuevo,
+                            fecha_vencimiento, fecha_devolucion)
+  VALUES (v_op, NVL(:NEW.id_prestamo, :OLD.id_prestamo), NVL(:NEW.id_libro, :OLD.id_libro),
+          NVL(:NEW.id_socio, :OLD.id_socio), :OLD.estado, :NEW.estado,
+          NVL(:NEW.fecha_vencimiento, :OLD.fecha_vencimiento), :NEW.fecha_devolucion);
+END;
+/
+CREATE OR REPLACE TRIGGER trg_aud_multas
+AFTER INSERT OR UPDATE OR DELETE ON multas
+FOR EACH ROW
+DECLARE
+  v_op VARCHAR2(10);
+BEGIN
+  v_op := CASE WHEN INSERTING THEN 'INSERT' WHEN UPDATING THEN 'UPDATE' ELSE 'DELETE' END;
+  INSERT INTO aud_multas(operacion, id_multa, id_prestamo, monto, pagada_ant, pagada_nuevo)
+  VALUES (v_op, NVL(:NEW.id_multa, :OLD.id_multa), NVL(:NEW.id_prestamo, :OLD.id_prestamo),
+          NVL(:NEW.monto, :OLD.monto), :OLD.pagada, :NEW.pagada);
+END;
+/
+CREATE OR REPLACE TRIGGER trg_aud_stock
+AFTER UPDATE OF ejemplares_total, ejemplares_disponibles ON libros
+FOR EACH ROW
+WHEN (NEW.ejemplares_total <> OLD.ejemplares_total
+   OR NEW.ejemplares_disponibles <> OLD.ejemplares_disponibles)
+DECLARE
+  v_mot VARCHAR2(30);
+BEGIN
+  v_mot := CASE WHEN :NEW.ejemplares_total <> :OLD.ejemplares_total THEN 'AJUSTE DE TOTAL'
+                WHEN :NEW.ejemplares_disponibles < :OLD.ejemplares_disponibles THEN 'SALIDA POR PRESTAMO'
+                ELSE 'ENTRADA POR DEVOLUCION' END;
+  INSERT INTO aud_stock(id_libro, total_ant, total_nuevo, disp_ant, disp_nuevo, motivo)
+  VALUES (:NEW.id_libro, :OLD.ejemplares_total, :NEW.ejemplares_total,
+          :OLD.ejemplares_disponibles, :NEW.ejemplares_disponibles, v_mot);
+END;
+/
+CREATE OR REPLACE TRIGGER trg_aud_socios
+AFTER INSERT OR DELETE OR UPDATE OF estado, tipo, programa ON socios
+FOR EACH ROW
+BEGIN
+  IF INSERTING THEN
+    INSERT INTO aud_socios(operacion, id_socio, codigo_alumno, campo, valor_nuevo)
+    VALUES ('INSERT', :NEW.id_socio, :NEW.codigo_alumno, 'REGISTRO', :NEW.estado);
+  ELSIF DELETING THEN
+    INSERT INTO aud_socios(operacion, id_socio, codigo_alumno, campo, valor_ant)
+    VALUES ('DELETE', :OLD.id_socio, :OLD.codigo_alumno, 'REGISTRO', :OLD.estado);
+  ELSE
+    IF NVL(:OLD.estado, '~') <> NVL(:NEW.estado, '~') THEN
+      INSERT INTO aud_socios(operacion, id_socio, codigo_alumno, campo, valor_ant, valor_nuevo)
+      VALUES ('UPDATE', :NEW.id_socio, :NEW.codigo_alumno, 'estado', :OLD.estado, :NEW.estado);
+    END IF;
+    IF NVL(:OLD.tipo, '~') <> NVL(:NEW.tipo, '~') THEN
+      INSERT INTO aud_socios(operacion, id_socio, codigo_alumno, campo, valor_ant, valor_nuevo)
+      VALUES ('UPDATE', :NEW.id_socio, :NEW.codigo_alumno, 'tipo', :OLD.tipo, :NEW.tipo);
+    END IF;
+    IF NVL(:OLD.programa, '~') <> NVL(:NEW.programa, '~') THEN
+      INSERT INTO aud_socios(operacion, id_socio, codigo_alumno, campo, valor_ant, valor_nuevo)
+      VALUES ('UPDATE', :NEW.id_socio, :NEW.codigo_alumno, 'programa', :OLD.programa, :NEW.programa);
+    END IF;
+  END IF;
+END;
+/
+-- Red de seguridad: aunque alguien inserte un préstamo sin pasar por el procedimiento,
+-- se rechaza si el socio está inactivo, no hay stock o las fechas son incoherentes.
+-- (Solo consulta socios y libros, no prestamos, para evitar el error de tabla mutante.)
+CREATE OR REPLACE TRIGGER trg_ctl_prestamo_bi
+BEFORE INSERT ON prestamos
+FOR EACH ROW
+DECLARE
+  v_estado socios.estado%TYPE;
+  v_disp   libros.ejemplares_disponibles%TYPE;
+BEGIN
+  IF :NEW.fecha_vencimiento < :NEW.fecha_prestamo THEN
+    pr_log_rechazo(:NEW.id_socio, :NEW.id_libro, 'FECHAS INCOHERENTES');
+    RAISE_APPLICATION_ERROR(-20019, 'La fecha de vencimiento es anterior a la del préstamo');
+  END IF;
+  SELECT estado INTO v_estado FROM socios WHERE id_socio = :NEW.id_socio;
+  IF v_estado <> 'ACTIVO' THEN
+    pr_log_rechazo(:NEW.id_socio, :NEW.id_libro, 'SOCIO INACTIVO');
+    RAISE_APPLICATION_ERROR(-20010, 'El socio está inactivo');
+  END IF;
+  SELECT ejemplares_disponibles INTO v_disp FROM libros WHERE id_libro = :NEW.id_libro;
+  IF v_disp <= 0 THEN
+    pr_log_rechazo(:NEW.id_socio, :NEW.id_libro, 'SIN EJEMPLARES');
+    RAISE_APPLICATION_ERROR(-20012, 'No hay ejemplares disponibles');
+  END IF;
+EXCEPTION WHEN NO_DATA_FOUND THEN NULL;   -- si no existe socio o libro, responde la llave foránea
+END;
+/
+SELECT trigger_name, status FROM user_triggers ORDER BY trigger_name;

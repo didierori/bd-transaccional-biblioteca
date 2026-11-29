@@ -1,0 +1,745 @@
+-- =====================================================================
+-- 1.10.SISTEMA_COMPLETO.txt
+-- Ampliación integral del Sistema de Gestión Bibliotecaria:
+--   1. Control de acceso por roles (usuarios_sistema + acceso de socios)
+--   2. Auditoría con identidad real del operador (CLIENT_IDENTIFIER)
+--   3. Módulo de Reservas con cola FIFO y expiración automática (48 h)
+--   4. Renovación de préstamos vigentes (+7 días, máx. 1 vez)
+--   5. Reglas reforzadas (no duplicar libro activo, check de inventario)
+--   6. Indicadores en tiempo real para Dashboard y Catálogo Público
+-- =====================================================================
+
+-- 1. Refuerzos estructurales sobre tablas existentes (ejecución segura/idempotente)
+DECLARE
+  v_cnt NUMBER;
+BEGIN
+  -- Asegurar consistencia antes de agregar CHECK en libros
+  UPDATE libros SET ejemplares_disponibles = ejemplares_total
+   WHERE ejemplares_disponibles > ejemplares_total;
+
+  SELECT COUNT(*) INTO v_cnt FROM user_constraints
+   WHERE table_name = 'LIBROS' AND constraint_name = 'CK_LIBROS_DISP_TOT';
+  IF v_cnt = 0 THEN
+    EXECUTE IMMEDIATE 'ALTER TABLE libros ADD CONSTRAINT ck_libros_disp_tot CHECK (ejemplares_disponibles <= ejemplares_total)';
+  END IF;
+
+  -- Columna de renovaciones en prestamos
+  SELECT COUNT(*) INTO v_cnt FROM user_tab_columns
+   WHERE table_name = 'PRESTAMOS' AND column_name = 'RENOVACIONES';
+  IF v_cnt = 0 THEN
+    EXECUTE IMMEDIATE 'ALTER TABLE prestamos ADD (renovaciones NUMBER(1) DEFAULT 0 NOT NULL CONSTRAINT ck_prestamos_renov CHECK (renovaciones IN (0, 1)))';
+  END IF;
+
+  -- Columna de contraseña (hash SHA-256) en socios
+  SELECT COUNT(*) INTO v_cnt FROM user_tab_columns
+   WHERE table_name = 'SOCIOS' AND column_name = 'PASSWORD_HASH';
+  IF v_cnt = 0 THEN
+    EXECUTE IMMEDIATE 'ALTER TABLE socios ADD (password_hash VARCHAR2(128))';
+  END IF;
+
+  -- Tabla de operadores del sistema (ADMIN / BIBLIOTECARIO)
+  SELECT COUNT(*) INTO v_cnt FROM user_tables WHERE table_name = 'USUARIOS_SISTEMA';
+  IF v_cnt = 0 THEN
+    EXECUTE IMMEDIATE '
+      CREATE TABLE usuarios_sistema (
+        id_usuario      NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        username        VARCHAR2(40) NOT NULL UNIQUE,
+        nombre_completo VARCHAR2(120) NOT NULL,
+        rol             VARCHAR2(15) DEFAULT ''BIBLIOTECARIO'' NOT NULL CHECK (rol IN (''ADMIN'', ''BIBLIOTECARIO'')),
+        password_hash   VARCHAR2(128) NOT NULL,
+        activo          CHAR(1) DEFAULT ''S'' NOT NULL CHECK (activo IN (''S'', ''N'')),
+        fecha_creacion  DATE DEFAULT SYSDATE NOT NULL
+      )';
+  END IF;
+
+  -- Tabla de reservas de ejemplares
+  SELECT COUNT(*) INTO v_cnt FROM user_tables WHERE table_name = 'RESERVAS';
+  IF v_cnt = 0 THEN
+    EXECUTE IMMEDIATE '
+      CREATE TABLE reservas (
+        id_reserva    NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        id_libro      NUMBER NOT NULL REFERENCES libros(id_libro),
+        id_socio      NUMBER NOT NULL REFERENCES socios(id_socio),
+        fecha_reserva DATE DEFAULT SYSDATE NOT NULL,
+        fecha_expira  DATE,
+        estado        VARCHAR2(15) DEFAULT ''PENDIENTE'' NOT NULL
+                      CHECK (estado IN (''PENDIENTE'', ''DISPONIBLE'', ''COMPLETADA'', ''CANCELADA'', ''EXPIRADA''))
+      )';
+  END IF;
+END;
+/
+
+-- 2. Usuarios iniciales del personal (contraseñas: admin123 y biblio123)
+MERGE INTO usuarios_sistema u
+USING (SELECT 'admin' AS username, 'Administrador General' AS nombre_completo, 'ADMIN' AS rol,
+              '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9' AS password_hash, 'S' AS activo FROM dual) src
+ON (u.username = src.username)
+WHEN NOT MATCHED THEN
+  INSERT (username, nombre_completo, rol, password_hash, activo)
+  VALUES (src.username, src.nombre_completo, src.rol, src.password_hash, src.activo);
+
+MERGE INTO usuarios_sistema u
+USING (SELECT 'bibliotecario' AS username, 'Operador de Biblioteca' AS nombre_completo, 'BIBLIOTECARIO' AS rol,
+              'f967a64bffbe3f3a3e4fc807778dda8e965dc26a9b2db20ab705f6bc5543b9d7' AS password_hash, 'S' AS activo FROM dual) src
+ON (u.username = src.username)
+WHEN NOT MATCHED THEN
+  INSERT (username, nombre_completo, rol, password_hash, activo)
+  VALUES (src.username, src.nombre_completo, src.rol, src.password_hash, src.activo);
+
+COMMIT;
+
+-- 3. Actualizar triggers de auditoría para registrar el usuario web autenticado (CLIENT_IDENTIFIER)
+CREATE OR REPLACE TRIGGER trg_aud_prestamos
+AFTER INSERT OR UPDATE OR DELETE ON prestamos
+FOR EACH ROW
+DECLARE
+  v_op  VARCHAR2(10);
+  v_usr VARCHAR2(60) := SUBSTR(NVL(SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER'), USER), 1, 60);
+BEGIN
+  v_op := CASE WHEN INSERTING THEN 'INSERT' WHEN UPDATING THEN 'UPDATE' ELSE 'DELETE' END;
+  INSERT INTO aud_prestamos(usuario, operacion, id_prestamo, id_libro, id_socio, estado_ant, estado_nuevo,
+                            fecha_vencimiento, fecha_devolucion)
+  VALUES (v_usr, v_op, NVL(:NEW.id_prestamo, :OLD.id_prestamo), NVL(:NEW.id_libro, :OLD.id_libro),
+          NVL(:NEW.id_socio, :OLD.id_socio), :OLD.estado, :NEW.estado,
+          NVL(:NEW.fecha_vencimiento, :OLD.fecha_vencimiento), :NEW.fecha_devolucion);
+END;
+/
+
+CREATE OR REPLACE TRIGGER trg_aud_multas
+AFTER INSERT OR UPDATE OR DELETE ON multas
+FOR EACH ROW
+DECLARE
+  v_op  VARCHAR2(10);
+  v_usr VARCHAR2(60) := SUBSTR(NVL(SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER'), USER), 1, 60);
+BEGIN
+  v_op := CASE WHEN INSERTING THEN 'INSERT' WHEN UPDATING THEN 'UPDATE' ELSE 'DELETE' END;
+  INSERT INTO aud_multas(usuario, operacion, id_multa, id_prestamo, monto, pagada_ant, pagada_nuevo)
+  VALUES (v_usr, v_op, NVL(:NEW.id_multa, :OLD.id_multa), NVL(:NEW.id_prestamo, :OLD.id_prestamo),
+          NVL(:NEW.monto, :OLD.monto), :OLD.pagada, :NEW.pagada);
+END;
+/
+
+CREATE OR REPLACE TRIGGER trg_aud_stock
+AFTER UPDATE OF ejemplares_total, ejemplares_disponibles ON libros
+FOR EACH ROW
+WHEN (NEW.ejemplares_total <> OLD.ejemplares_total
+   OR NEW.ejemplares_disponibles <> OLD.ejemplares_disponibles)
+DECLARE
+  v_mot VARCHAR2(30);
+  v_usr VARCHAR2(60) := SUBSTR(NVL(SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER'), USER), 1, 60);
+BEGIN
+  v_mot := CASE WHEN :NEW.ejemplares_total <> :OLD.ejemplares_total THEN 'AJUSTE DE TOTAL'
+                WHEN :NEW.ejemplares_disponibles < :OLD.ejemplares_disponibles THEN 'SALIDA POR PRESTAMO'
+                ELSE 'ENTRADA POR DEVOLUCION' END;
+  INSERT INTO aud_stock(usuario, id_libro, total_ant, total_nuevo, disp_ant, disp_nuevo, motivo)
+  VALUES (v_usr, :NEW.id_libro, :OLD.ejemplares_total, :NEW.ejemplares_total,
+          :OLD.ejemplares_disponibles, :NEW.ejemplares_disponibles, v_mot);
+END;
+/
+
+CREATE OR REPLACE TRIGGER trg_aud_socios
+AFTER INSERT OR DELETE OR UPDATE OF estado, tipo, programa ON socios
+FOR EACH ROW
+DECLARE
+  v_usr VARCHAR2(60) := SUBSTR(NVL(SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER'), USER), 1, 60);
+BEGIN
+  IF INSERTING THEN
+    INSERT INTO aud_socios(usuario, operacion, id_socio, codigo_alumno, campo, valor_nuevo)
+    VALUES (v_usr, 'INSERT', :NEW.id_socio, :NEW.codigo_alumno, 'REGISTRO', :NEW.estado);
+  ELSIF DELETING THEN
+    INSERT INTO aud_socios(usuario, operacion, id_socio, codigo_alumno, campo, valor_ant)
+    VALUES (v_usr, 'DELETE', :OLD.id_socio, :OLD.codigo_alumno, 'REGISTRO', :OLD.estado);
+  ELSE
+    IF NVL(:OLD.estado, '~') <> NVL(:NEW.estado, '~') THEN
+      INSERT INTO aud_socios(usuario, operacion, id_socio, codigo_alumno, campo, valor_ant, valor_nuevo)
+      VALUES (v_usr, 'UPDATE', :NEW.id_socio, :NEW.codigo_alumno, 'estado', :OLD.estado, :NEW.estado);
+    END IF;
+    IF NVL(:OLD.tipo, '~') <> NVL(:NEW.tipo, '~') THEN
+      INSERT INTO aud_socios(usuario, operacion, id_socio, codigo_alumno, campo, valor_ant, valor_nuevo)
+      VALUES (v_usr, 'UPDATE', :NEW.id_socio, :NEW.codigo_alumno, 'tipo', :OLD.tipo, :NEW.tipo);
+    END IF;
+    IF NVL(:OLD.programa, '~') <> NVL(:NEW.programa, '~') THEN
+      INSERT INTO aud_socios(usuario, operacion, id_socio, codigo_alumno, campo, valor_ant, valor_nuevo)
+      VALUES (v_usr, 'UPDATE', :NEW.id_socio, :NEW.codigo_alumno, 'programa', :OLD.programa, :NEW.programa);
+    END IF;
+  END IF;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE pr_log_rechazo(p_id_socio NUMBER, p_id_libro NUMBER, p_motivo VARCHAR2) IS
+  PRAGMA AUTONOMOUS_TRANSACTION;
+  v_usr VARCHAR2(60) := SUBSTR(NVL(SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER'), USER), 1, 60);
+BEGIN
+  INSERT INTO aud_rechazos(usuario, id_socio, id_libro, motivo) VALUES (v_usr, p_id_socio, p_id_libro, p_motivo);
+  COMMIT;
+END;
+/
+
+-- 4. Procedimientos de Autenticación y Gestión de Usuarios del Sistema
+CREATE OR REPLACE PROCEDURE sp_auth_login_staff(p_username VARCHAR2, p_pass_hash VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+  v_id     usuarios_sistema.id_usuario%TYPE;
+  v_user   usuarios_sistema.username%TYPE;
+  v_nombre usuarios_sistema.nombre_completo%TYPE;
+  v_rol    usuarios_sistema.rol%TYPE;
+  v_activo usuarios_sistema.activo%TYPE;
+BEGIN
+  SELECT id_usuario, username, nombre_completo, rol, activo
+    INTO v_id, v_user, v_nombre, v_rol, v_activo
+    FROM usuarios_sistema
+   WHERE LOWER(username) = LOWER(TRIM(p_username))
+     AND password_hash = p_pass_hash;
+
+  IF v_activo <> 'S' THEN
+    RAISE_APPLICATION_ERROR(-20031, 'La cuenta del operador se encuentra desactivada');
+  END IF;
+
+  OPEN p_cur FOR
+    SELECT v_id AS id_usuario, v_user AS username, v_nombre AS nombre_completo, v_rol AS rol FROM dual;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20030, 'Usuario o contraseña incorrectos');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_auth_login_socio(
+  p_codigo VARCHAR2, p_pass_hash VARCHAR2, p_default_hash VARCHAR2, p_cur OUT SYS_REFCURSOR
+) IS
+  v_id     socios.id_socio%TYPE;
+  v_cod    socios.codigo_alumno%TYPE;
+  v_nombre VARCHAR2(200);
+  v_tipo   socios.tipo%TYPE;
+  v_prog   socios.programa%TYPE;
+  v_estado socios.estado%TYPE;
+BEGIN
+  SELECT id_socio, codigo_alumno, nombres || ' ' || apellidos, tipo, programa, estado
+    INTO v_id, v_cod, v_nombre, v_tipo, v_prog, v_estado
+    FROM socios
+   WHERE UPPER(codigo_alumno) = UPPER(TRIM(p_codigo))
+     AND NVL(password_hash, p_default_hash) = p_pass_hash;
+
+  IF v_estado <> 'ACTIVO' THEN
+    RAISE_APPLICATION_ERROR(-20031, 'Tu cuenta de socio está INACTIVA. Acércate a biblioteca.');
+  END IF;
+
+  OPEN p_cur FOR
+    SELECT v_id AS id_socio, v_cod AS codigo_alumno, v_nombre AS nombre_completo,
+           'SOCIO' AS rol, v_tipo AS tipo, v_prog AS programa FROM dual;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20030, 'Código de alumno o contraseña incorrectos');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_auth_cambiar_pass_socio(
+  p_id_socio NUMBER, p_actual_hash VARCHAR2, p_default_hash VARCHAR2, p_nuevo_hash VARCHAR2
+) IS
+BEGIN
+  UPDATE socios
+     SET password_hash = p_nuevo_hash
+   WHERE id_socio = p_id_socio
+     AND NVL(password_hash, p_default_hash) = p_actual_hash;
+  IF SQL%ROWCOUNT = 0 THEN
+    RAISE_APPLICATION_ERROR(-20032, 'La contraseña actual no es correcta');
+  END IF;
+  COMMIT;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_auth_cambiar_pass_staff(
+  p_id_usuario NUMBER, p_actual_hash VARCHAR2, p_nuevo_hash VARCHAR2
+) IS
+BEGIN
+  UPDATE usuarios_sistema
+     SET password_hash = p_nuevo_hash
+   WHERE id_usuario = p_id_usuario
+     AND password_hash = p_actual_hash;
+  IF SQL%ROWCOUNT = 0 THEN
+    RAISE_APPLICATION_ERROR(-20032, 'La contraseña actual no es correcta');
+  END IF;
+  COMMIT;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_usuarios_listar(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_usuario, username, nombre_completo, rol, activo,
+           TO_CHAR(fecha_creacion, 'YYYY-MM-DD') AS fecha_creacion
+      FROM usuarios_sistema
+     ORDER BY id_usuario;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_usuarios_crear(
+  p_username VARCHAR2, p_nombre_completo VARCHAR2, p_rol VARCHAR2, p_pass_hash VARCHAR2, p_activo VARCHAR2
+) IS
+BEGIN
+  INSERT INTO usuarios_sistema(username, nombre_completo, rol, password_hash, activo)
+  VALUES (LOWER(TRIM(p_username)), TRIM(p_nombre_completo), NVL(p_rol, 'BIBLIOTECARIO'),
+          p_pass_hash, NVL(p_activo, 'S'));
+  COMMIT;
+EXCEPTION
+  WHEN DUP_VAL_ON_INDEX THEN
+    RAISE_APPLICATION_ERROR(-20001, 'Ya existe un operador con ese nombre de usuario');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_usuarios_actualizar(
+  p_id NUMBER, p_username VARCHAR2, p_nombre_completo VARCHAR2, p_rol VARCHAR2, p_pass_hash VARCHAR2, p_activo VARCHAR2
+) IS
+BEGIN
+  UPDATE usuarios_sistema
+     SET username = LOWER(TRIM(p_username)),
+         nombre_completo = TRIM(p_nombre_completo),
+         rol = NVL(p_rol, 'BIBLIOTECARIO'),
+         password_hash = NVL(p_pass_hash, password_hash),
+         activo = NVL(p_activo, 'S')
+   WHERE id_usuario = p_id;
+  IF SQL%ROWCOUNT = 0 THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Usuario no encontrado');
+  END IF;
+  COMMIT;
+EXCEPTION
+  WHEN DUP_VAL_ON_INDEX THEN
+    RAISE_APPLICATION_ERROR(-20001, 'Ya existe un operador con ese nombre de usuario');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_usuarios_eliminar(p_id NUMBER) IS
+  v_usr VARCHAR2(40);
+BEGIN
+  SELECT username INTO v_usr FROM usuarios_sistema WHERE id_usuario = p_id;
+  IF LOWER(v_usr) = 'admin' THEN
+    RAISE_APPLICATION_ERROR(-20033, 'No se puede eliminar la cuenta principal admin');
+  END IF;
+  DELETE FROM usuarios_sistema WHERE id_usuario = p_id;
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Usuario no encontrado');
+END;
+/
+
+-- 5. Gestión de Reservas (cola FIFO y expiración automática de 48 horas)
+CREATE OR REPLACE PROCEDURE pr_reservas_refrescar_libro(p_id_libro NUMBER) IS
+  v_disp  NUMBER;
+  v_holds NUMBER;
+  v_next  NUMBER;
+BEGIN
+  -- Marcar como expiradas las reservas DISPONIBLE cuya fecha límite ya venció
+  UPDATE reservas
+     SET estado = 'EXPIRADA'
+   WHERE id_libro = p_id_libro
+     AND estado = 'DISPONIBLE'
+     AND fecha_expira < SYSDATE;
+
+  SELECT ejemplares_disponibles INTO v_disp FROM libros WHERE id_libro = p_id_libro;
+  SELECT COUNT(*) INTO v_holds FROM reservas WHERE id_libro = p_id_libro AND estado = 'DISPONIBLE';
+
+  -- Si hay ejemplares físicos libres sin asignar y hay socios en cola PENDIENTE, asignar por orden FIFO
+  WHILE v_disp > v_holds LOOP
+    BEGIN
+      SELECT id_reserva INTO v_next
+        FROM reservas
+       WHERE id_libro = p_id_libro AND estado = 'PENDIENTE'
+       ORDER BY fecha_reserva ASC, id_reserva ASC
+       FETCH FIRST 1 ROW ONLY;
+
+      UPDATE reservas
+         SET estado = 'DISPONIBLE',
+             fecha_expira = SYSDATE + 2
+       WHERE id_reserva = v_next;
+
+      v_holds := v_holds + 1;
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        EXIT;
+    END;
+  END LOOP;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_reservas_crear(p_id_libro NUMBER, p_id_socio NUMBER) IS
+  v_estado   VARCHAR2(10);
+  v_pend_m   NUMBER;
+  v_res_act  NUMBER;
+  v_mismo    NUMBER;
+  v_disp     NUMBER;
+  v_holds    NUMBER;
+BEGIN
+  SELECT estado INTO v_estado FROM socios WHERE id_socio = p_id_socio;
+  IF v_estado <> 'ACTIVO' THEN
+    RAISE_APPLICATION_ERROR(-20010, 'El socio está inactivo y no puede reservar');
+  END IF;
+
+  SELECT COUNT(*) INTO v_pend_m
+    FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+   WHERE p.id_socio = p_id_socio AND m.pagada = 'N';
+  IF v_pend_m > 0 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'El socio tiene multas pendientes de pago');
+  END IF;
+
+  SELECT COUNT(*) INTO v_res_act
+    FROM reservas
+   WHERE id_socio = p_id_socio AND estado IN ('PENDIENTE', 'DISPONIBLE');
+  IF v_res_act >= 3 THEN
+    RAISE_APPLICATION_ERROR(-20034, 'El socio ya tiene el máximo de 3 reservas activas');
+  END IF;
+
+  SELECT COUNT(*) INTO v_mismo
+    FROM prestamos
+   WHERE id_socio = p_id_socio AND id_libro = p_id_libro AND estado = 'ACTIVO';
+  IF v_mismo > 0 THEN
+    RAISE_APPLICATION_ERROR(-20025, 'El socio ya tiene este libro prestado actualmente');
+  END IF;
+
+  SELECT COUNT(*) INTO v_mismo
+    FROM reservas
+   WHERE id_socio = p_id_socio AND id_libro = p_id_libro AND estado IN ('PENDIENTE', 'DISPONIBLE');
+  IF v_mismo > 0 THEN
+    RAISE_APPLICATION_ERROR(-20035, 'El socio ya tiene una reserva activa para este libro');
+  END IF;
+
+  SELECT ejemplares_disponibles INTO v_disp FROM libros WHERE id_libro = p_id_libro FOR UPDATE;
+  pr_reservas_refrescar_libro(p_id_libro);
+  SELECT COUNT(*) INTO v_holds FROM reservas WHERE id_libro = p_id_libro AND estado = 'DISPONIBLE';
+
+  IF v_disp > v_holds THEN
+    RAISE_APPLICATION_ERROR(-20036, 'Hay ejemplares disponibles en estantería: puedes solicitar el préstamo directamente');
+  END IF;
+
+  INSERT INTO reservas(id_libro, id_socio, fecha_reserva, estado)
+  VALUES (p_id_libro, p_id_socio, SYSDATE, 'PENDIENTE');
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Libro o socio no encontrado');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_reservas_cancelar(p_id_reserva NUMBER) IS
+  v_libro  NUMBER;
+  v_estado VARCHAR2(15);
+BEGIN
+  SELECT id_libro, estado INTO v_libro, v_estado
+    FROM reservas WHERE id_reserva = p_id_reserva FOR UPDATE;
+  IF v_estado NOT IN ('PENDIENTE', 'DISPONIBLE') THEN
+    RAISE_APPLICATION_ERROR(-20037, 'Solo se pueden cancelar reservas pendientes o disponibles');
+  END IF;
+
+  UPDATE reservas SET estado = 'CANCELADA', fecha_expira = NULL WHERE id_reserva = p_id_reserva;
+  pr_reservas_refrescar_libro(v_libro);
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Reserva no encontrada');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_reservas_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  UPDATE reservas
+     SET estado = 'EXPIRADA'
+   WHERE estado = 'DISPONIBLE'
+     AND fecha_expira < SYSDATE;
+  COMMIT;
+
+  OPEN p_cur FOR
+    SELECT r.id_reserva, s.codigo_alumno, s.nombres || ' ' || s.apellidos AS socio,
+           l.titulo AS libro,
+           TO_CHAR(r.fecha_reserva, 'YYYY-MM-DD HH24:MI') AS fecha_reserva,
+           TO_CHAR(r.fecha_expira, 'YYYY-MM-DD HH24:MI') AS vence_retiro,
+           r.estado
+      FROM reservas r
+      JOIN socios s ON s.id_socio = r.id_socio
+      JOIN libros l ON l.id_libro = r.id_libro
+     WHERE p_buscar IS NULL
+        OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || r.estado)
+           LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+     ORDER BY CASE r.estado WHEN 'DISPONIBLE' THEN 1 WHEN 'PENDIENTE' THEN 2 ELSE 3 END,
+              r.fecha_reserva ASC
+     FETCH FIRST 300 ROWS ONLY;
+END;
+/
+
+-- 6. Préstamos mejorados: bloqueo de duplicados, respeto de reservas y renovación
+CREATE OR REPLACE PROCEDURE sp_prestamos_registrar(p_id_libro NUMBER, p_id_socio NUMBER, p_dias NUMBER) IS
+  v_disp    NUMBER;
+  v_estado  VARCHAR2(10);
+  v_activos NUMBER;
+  v_pend    NUMBER;
+  v_dup     NUMBER;
+  v_holds   NUMBER;
+  v_mi_res  NUMBER;
+BEGIN
+  IF NVL(p_dias, 14) NOT BETWEEN 1 AND 60 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'Los días de préstamo deben estar entre 1 y 60');
+  END IF;
+
+  SELECT estado INTO v_estado FROM socios WHERE id_socio = p_id_socio;
+  IF v_estado <> 'ACTIVO' THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'SOCIO INACTIVO');
+    RAISE_APPLICATION_ERROR(-20010, 'El socio está inactivo');
+  END IF;
+
+  SELECT COUNT(*) INTO v_pend
+    FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+   WHERE p.id_socio = p_id_socio AND m.pagada = 'N';
+  IF v_pend > 0 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'MULTAS PENDIENTES');
+    RAISE_APPLICATION_ERROR(-20016, 'El socio tiene multas pendientes de pago');
+  END IF;
+
+  SELECT COUNT(*) INTO v_activos FROM prestamos WHERE id_socio = p_id_socio AND estado = 'ACTIVO';
+  IF v_activos >= 3 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'LIMITE DE 3 PRESTAMOS');
+    RAISE_APPLICATION_ERROR(-20011, 'El socio ya tiene 3 préstamos activos');
+  END IF;
+
+  SELECT COUNT(*) INTO v_dup
+    FROM prestamos
+   WHERE id_socio = p_id_socio AND id_libro = p_id_libro AND estado = 'ACTIVO';
+  IF v_dup > 0 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'LIBRO DUPLICADO ACTIVO');
+    RAISE_APPLICATION_ERROR(-20025, 'El socio ya tiene un ejemplar activo de este mismo libro');
+  END IF;
+
+  SELECT ejemplares_disponibles INTO v_disp FROM libros WHERE id_libro = p_id_libro FOR UPDATE;
+  pr_reservas_refrescar_libro(p_id_libro);
+
+  -- Contar ejemplares reservados para OTROS socios
+  SELECT COUNT(*) INTO v_holds
+    FROM reservas
+   WHERE id_libro = p_id_libro
+     AND estado = 'DISPONIBLE'
+     AND id_socio <> p_id_socio;
+
+  IF v_disp <= 0 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'SIN EJEMPLARES');
+    RAISE_APPLICATION_ERROR(-20012, 'No hay ejemplares disponibles');
+  ELSIF v_disp - v_holds <= 0 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'EJEMPLAR RESERVADO');
+    RAISE_APPLICATION_ERROR(-20012, 'Los ejemplares disponibles están reservados por socios en lista de espera');
+  END IF;
+
+  -- Si este socio tenía una reserva activa sobre este libro, marcarla como COMPLETADA
+  BEGIN
+    SELECT id_reserva INTO v_mi_res
+      FROM reservas
+     WHERE id_libro = p_id_libro AND id_socio = p_id_socio AND estado IN ('DISPONIBLE', 'PENDIENTE')
+     ORDER BY CASE estado WHEN 'DISPONIBLE' THEN 1 ELSE 2 END, fecha_reserva ASC
+     FETCH FIRST 1 ROW ONLY;
+
+    UPDATE reservas SET estado = 'COMPLETADA', fecha_expira = NULL WHERE id_reserva = v_mi_res;
+  EXCEPTION
+    WHEN NO_DATA_FOUND THEN NULL;
+  END;
+
+  INSERT INTO prestamos(id_libro, id_socio, fecha_prestamo, fecha_vencimiento, renovaciones)
+  VALUES (p_id_libro, p_id_socio, SYSDATE, SYSDATE + NVL(p_dias, 14), 0);
+
+  UPDATE libros SET ejemplares_disponibles = ejemplares_disponibles - 1 WHERE id_libro = p_id_libro;
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Libro o socio no encontrado');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_prestamos_renovar(p_id NUMBER) IS
+  v_libro   NUMBER;
+  v_socio   NUMBER;
+  v_venc    DATE;
+  v_estado  VARCHAR2(10);
+  v_renov   NUMBER;
+  v_soc_est VARCHAR2(10);
+  v_pend    NUMBER;
+  v_cola    NUMBER;
+BEGIN
+  SELECT id_libro, id_socio, fecha_vencimiento, estado, renovaciones
+    INTO v_libro, v_socio, v_venc, v_estado, v_renov
+    FROM prestamos WHERE id_prestamo = p_id FOR UPDATE;
+
+  IF v_estado <> 'ACTIVO' THEN
+    RAISE_APPLICATION_ERROR(-20026, 'Solo se pueden renovar préstamos activos');
+  END IF;
+  IF v_renov >= 1 THEN
+    RAISE_APPLICATION_ERROR(-20027, 'Este préstamo ya alcanzó el límite de 1 renovación');
+  END IF;
+  IF TRUNC(v_venc) < TRUNC(SYSDATE) THEN
+    RAISE_APPLICATION_ERROR(-20028, 'No se puede renovar un préstamo vencido; debe devolverse');
+  END IF;
+
+  SELECT estado INTO v_soc_est FROM socios WHERE id_socio = v_socio;
+  IF v_soc_est <> 'ACTIVO' THEN
+    RAISE_APPLICATION_ERROR(-20010, 'El socio está inactivo');
+  END IF;
+
+  SELECT COUNT(*) INTO v_pend
+    FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+   WHERE p.id_socio = v_socio AND m.pagada = 'N';
+  IF v_pend > 0 THEN
+    RAISE_APPLICATION_ERROR(-20016, 'El socio tiene multas pendientes de pago');
+  END IF;
+
+  SELECT COUNT(*) INTO v_cola
+    FROM reservas
+   WHERE id_libro = v_libro AND estado = 'PENDIENTE';
+  IF v_cola > 0 THEN
+    RAISE_APPLICATION_ERROR(-20029, 'No se puede renovar: hay socios en lista de espera para este libro');
+  END IF;
+
+  UPDATE prestamos
+     SET fecha_vencimiento = fecha_vencimiento + 7,
+         renovaciones = 1
+   WHERE id_prestamo = p_id;
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Préstamo no encontrado');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_prestamos_devolver(p_id NUMBER) IS
+  v_libro  NUMBER;
+  v_socio  NUMBER;
+  v_venc   DATE;
+  v_estado VARCHAR2(10);
+  v_tipo   VARCHAR2(3);
+  v_atraso NUMBER;
+BEGIN
+  SELECT id_libro, id_socio, fecha_vencimiento, estado
+    INTO v_libro, v_socio, v_venc, v_estado
+    FROM prestamos WHERE id_prestamo = p_id FOR UPDATE;
+  IF v_estado = 'DEVUELTO' THEN
+    RAISE_APPLICATION_ERROR(-20013, 'El préstamo ya fue devuelto');
+  END IF;
+
+  UPDATE prestamos SET estado = 'DEVUELTO', fecha_devolucion = SYSDATE WHERE id_prestamo = p_id;
+  UPDATE libros SET ejemplares_disponibles = ejemplares_disponibles + 1 WHERE id_libro = v_libro;
+
+  v_atraso := fn_dias_atraso(v_venc, SYSDATE);
+  IF v_atraso > 0 THEN
+    SELECT tipo INTO v_tipo FROM socios WHERE id_socio = v_socio;
+    INSERT INTO multas(id_prestamo, dias_atraso, monto, fecha_multa)
+    VALUES (p_id, v_atraso, fn_calcular_multa(v_atraso, v_tipo), SYSDATE);
+  END IF;
+
+  -- Asignar el ejemplar devuelto al siguiente socio en cola de reserva si existe
+  pr_reservas_refrescar_libro(v_libro);
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Préstamo no encontrado');
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_prestamos_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT p.id_prestamo, l.titulo libro, s.nombres || ' ' || s.apellidos socio,
+           TO_CHAR(p.fecha_prestamo,'YYYY-MM-DD') fecha_prestamo,
+           TO_CHAR(p.fecha_vencimiento,'YYYY-MM-DD') fecha_vencimiento,
+           TO_CHAR(p.fecha_devolucion,'YYYY-MM-DD') fecha_devolucion,
+           p.renovaciones,
+           CASE WHEN p.estado = 'ACTIVO' AND TRUNC(p.fecha_vencimiento) < TRUNC(SYSDATE)
+                THEN 'VENCIDO' ELSE p.estado END AS estado
+    FROM prestamos p
+    JOIN libros l ON l.id_libro = p.id_libro
+    JOIN socios s ON s.id_socio = p.id_socio
+    WHERE p_buscar IS NULL
+       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || p.estado)
+          LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+    ORDER BY p.fecha_prestamo DESC, p.id_prestamo DESC
+    FETCH FIRST 300 ROWS ONLY;
+END;
+/
+
+-- 7. Endpoints de consulta para Catálogo Público, Dashboard en vivo y Portal del Socio
+CREATE OR REPLACE PROCEDURE sp_dashboard_resumen(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT
+      (SELECT COUNT(*) FROM libros) AS total_titulos,
+      (SELECT NVL(SUM(ejemplares_total), 0) FROM libros) AS ejemplares_totales,
+      (SELECT NVL(SUM(ejemplares_disponibles), 0) FROM libros) AS ejemplares_disponibles,
+      (SELECT COUNT(*) FROM socios WHERE estado = 'ACTIVO') AS socios_activos,
+      (SELECT COUNT(*) FROM prestamos WHERE estado = 'ACTIVO') AS prestamos_activos,
+      (SELECT COUNT(*) FROM prestamos WHERE estado = 'ACTIVO' AND TRUNC(fecha_vencimiento) < TRUNC(SYSDATE)) AS prestamos_vencidos,
+      (SELECT COUNT(*) FROM reservas WHERE estado IN ('PENDIENTE', 'DISPONIBLE')) AS reservas_activas,
+      (SELECT NVL(SUM(monto), 0) FROM multas WHERE pagada = 'N') AS multas_pendientes,
+      fn_ingresos_mes(EXTRACT(YEAR FROM SYSDATE), EXTRACT(MONTH FROM SYSDATE)) AS recaudado_mes
+    FROM dual;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_catalogo_publico(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT l.id_libro, l.isbn, l.titulo, l.anio_publicacion,
+           a.nombre AS autor, e.nombre AS editorial, c.nombre AS categoria,
+           l.ejemplares_total, l.ejemplares_disponibles,
+           (SELECT COUNT(*) FROM reservas r WHERE r.id_libro = l.id_libro AND r.estado IN ('PENDIENTE', 'DISPONIBLE')) AS en_reserva,
+           fn_stock_estado(l.ejemplares_disponibles, l.ejemplares_total) AS disponibilidad
+      FROM libros l
+      JOIN autores a     ON a.id_autor = l.id_autor
+      JOIN editoriales e ON e.id_editorial = l.id_editorial
+      JOIN categorias c  ON c.id_categoria = l.id_categoria
+     WHERE p_buscar IS NULL
+        OR UPPER(l.titulo || ' ' || l.isbn || ' ' || a.nombre || ' ' || c.nombre || ' ' || e.nombre)
+           LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+     ORDER BY l.titulo;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_socio_mis_prestamos(p_id_socio NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT p.id_prestamo, l.titulo AS libro, a.nombre AS autor,
+           TO_CHAR(p.fecha_prestamo, 'YYYY-MM-DD') AS fecha_prestamo,
+           TO_CHAR(p.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento,
+           TO_CHAR(p.fecha_devolucion, 'YYYY-MM-DD') AS fecha_devolucion,
+           p.renovaciones,
+           fn_dias_atraso(p.fecha_vencimiento, p.fecha_devolucion) AS dias_atraso,
+           CASE WHEN p.estado = 'ACTIVO' AND TRUNC(p.fecha_vencimiento) < TRUNC(SYSDATE)
+                THEN 'VENCIDO' ELSE p.estado END AS estado
+      FROM prestamos p
+      JOIN libros l  ON l.id_libro = p.id_libro
+      JOIN autores a ON a.id_autor = l.id_autor
+     WHERE p.id_socio = p_id_socio
+     ORDER BY CASE p.estado WHEN 'ACTIVO' THEN 1 ELSE 2 END, p.fecha_prestamo DESC;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_socio_mis_reservas(p_id_socio NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  UPDATE reservas SET estado = 'EXPIRADA' WHERE estado = 'DISPONIBLE' AND fecha_expira < SYSDATE;
+  COMMIT;
+
+  OPEN p_cur FOR
+    SELECT r.id_reserva, l.titulo AS libro, a.nombre AS autor,
+           TO_CHAR(r.fecha_reserva, 'YYYY-MM-DD HH24:MI') AS fecha_reserva,
+           TO_CHAR(r.fecha_expira, 'YYYY-MM-DD HH24:MI') AS vence_retiro,
+           r.estado
+      FROM reservas r
+      JOIN libros l  ON l.id_libro = r.id_libro
+      JOIN autores a ON a.id_autor = l.id_autor
+     WHERE r.id_socio = p_id_socio
+     ORDER BY CASE r.estado WHEN 'DISPONIBLE' THEN 1 WHEN 'PENDIENTE' THEN 2 ELSE 3 END,
+              r.fecha_reserva DESC;
+END;
+/
+
+CREATE OR REPLACE PROCEDURE sp_socio_mis_multas(p_id_socio NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT m.id_multa, l.titulo AS libro, m.dias_atraso AS dias_retraso, m.monto,
+           TO_CHAR(m.fecha_multa, 'YYYY-MM-DD') AS fecha_multa,
+           m.pagada, TO_CHAR(m.fecha_pago, 'YYYY-MM-DD') AS fecha_pago
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN libros l    ON l.id_libro = p.id_libro
+     WHERE p.id_socio = p_id_socio
+     ORDER BY m.pagada ASC, m.fecha_multa DESC;
+END;
+/

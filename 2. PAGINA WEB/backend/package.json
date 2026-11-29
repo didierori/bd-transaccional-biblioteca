@@ -1,0 +1,13 @@
+{
+  "name": "biblioteca-web",
+  "version": "1.0.0",
+  "description": "Sistema de biblioteca: backend Express que solo invoca procedimientos almacenados Oracle",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "oracledb": "^6.5.1",
+    "pdfkit": "^0.15.0"
+  }
+}

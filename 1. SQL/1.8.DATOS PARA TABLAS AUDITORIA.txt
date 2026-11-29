@@ -1,0 +1,66 @@
+DECLARE
+  v_lib NUMBER;
+  s     socios%ROWTYPE;
+  l     libros%ROWTYPE;
+BEGIN
+  -- 1) Cobrar 6 multas pendientes
+  FOR r IN (SELECT id_multa FROM multas WHERE pagada = 'N'
+             ORDER BY fecha_multa DESC FETCH FIRST 6 ROWS ONLY) LOOP
+    sp_multas_pagar(r.id_multa);
+  END LOOP;
+
+  -- 2) Devolver 8 préstamos activos (algunos vencidos generan multa)
+  FOR r IN (SELECT id_prestamo FROM prestamos WHERE estado = 'ACTIVO'
+             ORDER BY fecha_vencimiento FETCH FIRST 8 ROWS ONLY) LOOP
+    sp_prestamos_devolver(r.id_prestamo);
+  END LOOP;
+
+  -- 3) Registrar 10 préstamos nuevos a socios sin deuda
+  FOR r IN (SELECT id_socio FROM socios
+             WHERE estado = 'ACTIVO' AND fn_deuda_socio(id_socio) = 0
+             ORDER BY DBMS_RANDOM.VALUE FETCH FIRST 10 ROWS ONLY) LOOP
+    SELECT id_libro INTO v_lib FROM libros WHERE ejemplares_disponibles > 0
+     ORDER BY DBMS_RANDOM.VALUE FETCH FIRST 1 ROW ONLY;
+    BEGIN
+      sp_prestamos_registrar(v_lib, r.id_socio, 14);
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
+  END LOOP;
+
+  -- 4) Intento rechazado: socio con multa pendiente
+  FOR r IN (SELECT p.id_socio FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+             WHERE m.pagada = 'N' FETCH FIRST 3 ROWS ONLY) LOOP
+    SELECT id_libro INTO v_lib FROM libros WHERE ejemplares_disponibles > 0 FETCH FIRST 1 ROW ONLY;
+    BEGIN
+      sp_prestamos_registrar(v_lib, r.id_socio, 14);
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
+  END LOOP;
+
+  -- 5) Intento rechazado: socio inactivo, y cambio de tipo de otro socio
+  SELECT * INTO s FROM socios WHERE estado = 'ACTIVO' ORDER BY id_socio FETCH FIRST 1 ROW ONLY;
+  sp_socios_actualizar(s.id_socio, s.codigo_alumno, s.nombres, s.apellidos, s.email, s.telefono,
+                       s.programa, s.tipo, 'INACTIVO');
+  SELECT id_libro INTO v_lib FROM libros WHERE ejemplares_disponibles > 0 FETCH FIRST 1 ROW ONLY;
+  BEGIN
+    sp_prestamos_registrar(v_lib, s.id_socio, 14);
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+  sp_socios_actualizar(s.id_socio, s.codigo_alumno, s.nombres, s.apellidos, s.email, s.telefono,
+                       s.programa, s.tipo, 'ACTIVO');
+
+  SELECT * INTO s FROM socios WHERE estado = 'ACTIVO' AND tipo = 'PRE' ORDER BY id_socio DESC FETCH FIRST 1 ROW ONLY;
+  sp_socios_actualizar(s.id_socio, s.codigo_alumno, s.nombres, s.apellidos, s.email, s.telefono,
+                       s.programa, 'POS', s.estado);
+
+  -- 6) Ajuste de inventario: un ejemplar adicional en un libro
+  SELECT * INTO l FROM libros ORDER BY id_libro FETCH FIRST 1 ROW ONLY;
+  sp_libros_actualizar(l.id_libro, l.isbn, l.titulo, l.anio_publicacion, l.id_autor,
+                       l.id_editorial, l.id_categoria, l.ejemplares_total + 1);
+END;
+/
+SELECT 'aud_prestamos' t, COUNT(*) n FROM aud_prestamos UNION ALL
+SELECT 'aud_multas', COUNT(*) FROM aud_multas UNION ALL
+SELECT 'aud_stock', COUNT(*) FROM aud_stock UNION ALL
+SELECT 'aud_socios', COUNT(*) FROM aud_socios UNION ALL
+SELECT 'aud_rechazos', COUNT(*) FROM aud_rechazos;

@@ -1,0 +1,135 @@
+CREATE TABLE categorias (
+  id_categoria NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  nombre       VARCHAR2(80) NOT NULL UNIQUE,
+  descripcion  VARCHAR2(250)
+);
+
+CREATE TABLE autores (
+  id_autor         NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  nombre           VARCHAR2(120) NOT NULL,
+  nacionalidad     VARCHAR2(60),
+  fecha_nacimiento DATE
+);
+
+CREATE TABLE editoriales (
+  id_editorial NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  nombre       VARCHAR2(120) NOT NULL UNIQUE,
+  pais         VARCHAR2(60)
+);
+
+CREATE TABLE libros (
+  id_libro               NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  isbn                   VARCHAR2(20) NOT NULL UNIQUE,
+  titulo                 VARCHAR2(200) NOT NULL,
+  anio_publicacion       NUMBER(4),
+  id_autor               NUMBER NOT NULL REFERENCES autores(id_autor),
+  id_editorial           NUMBER NOT NULL REFERENCES editoriales(id_editorial),
+  id_categoria           NUMBER NOT NULL REFERENCES categorias(id_categoria),
+  ejemplares_total       NUMBER DEFAULT 1 NOT NULL CHECK (ejemplares_total >= 0),
+  ejemplares_disponibles NUMBER DEFAULT 1 NOT NULL CHECK (ejemplares_disponibles >= 0)
+);
+
+CREATE TABLE socios (
+  id_socio       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  codigo_alumno  VARCHAR2(15) NOT NULL UNIQUE,
+  nombres        VARCHAR2(80) NOT NULL,
+  apellidos      VARCHAR2(80) NOT NULL,
+  email          VARCHAR2(120),
+  telefono       VARCHAR2(20),
+  programa       VARCHAR2(150),
+  tipo           VARCHAR2(3) DEFAULT 'PRE' CHECK (tipo IN ('PRE','POS')),
+  fecha_registro DATE DEFAULT SYSDATE,
+  estado         VARCHAR2(10) DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO','INACTIVO'))
+);
+
+CREATE TABLE prestamos (
+  id_prestamo       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  id_libro          NUMBER NOT NULL REFERENCES libros(id_libro),
+  id_socio          NUMBER NOT NULL REFERENCES socios(id_socio),
+  fecha_prestamo    DATE DEFAULT SYSDATE NOT NULL,
+  fecha_vencimiento DATE NOT NULL,
+  fecha_devolucion  DATE,
+  estado            VARCHAR2(10) DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO','DEVUELTO'))
+);
+
+
+-- Multas: aquí está la ganancia de la biblioteca. Una multa por préstamo (UNIQUE).
+CREATE TABLE multas (
+  id_multa     NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  id_prestamo  NUMBER NOT NULL UNIQUE REFERENCES prestamos(id_prestamo),
+  dias_atraso  NUMBER(4) NOT NULL,
+  monto        NUMBER(8,2) NOT NULL CHECK (monto > 0),
+  fecha_multa  DATE DEFAULT SYSDATE NOT NULL,
+  pagada       CHAR(1) DEFAULT 'N' NOT NULL CHECK (pagada IN ('S','N')),
+  fecha_pago   DATE,
+  CONSTRAINT ck_multa_pago CHECK ((pagada = 'S' AND fecha_pago IS NOT NULL)
+                               OR (pagada = 'N' AND fecha_pago IS NULL))
+);
+
+-- Tablas de auditoría (las llenan los disparadores del archivo 04)
+CREATE TABLE aud_prestamos (
+  id_aud            NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fecha             TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+  usuario           VARCHAR2(60) DEFAULT USER,
+  operacion         VARCHAR2(10) NOT NULL,
+  id_prestamo       NUMBER,
+  id_libro          NUMBER,
+  id_socio          NUMBER,
+  estado_ant        VARCHAR2(10),
+  estado_nuevo      VARCHAR2(10),
+  fecha_vencimiento DATE,
+  fecha_devolucion  DATE
+);
+
+CREATE TABLE aud_multas (
+  id_aud       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fecha        TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+  usuario      VARCHAR2(60) DEFAULT USER,
+  operacion    VARCHAR2(10) NOT NULL,
+  id_multa     NUMBER,
+  id_prestamo  NUMBER,
+  monto        NUMBER(8,2),
+  pagada_ant   CHAR(1),
+  pagada_nuevo CHAR(1)
+);
+
+CREATE TABLE aud_stock (
+  id_aud       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fecha        TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+  usuario      VARCHAR2(60) DEFAULT USER,
+  id_libro     NUMBER,
+  total_ant    NUMBER,
+  total_nuevo  NUMBER,
+  disp_ant     NUMBER,
+  disp_nuevo   NUMBER,
+  motivo       VARCHAR2(30)
+);
+
+CREATE TABLE aud_socios (
+  id_aud        NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fecha         TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+  usuario       VARCHAR2(60) DEFAULT USER,
+  operacion     VARCHAR2(10) NOT NULL,
+  id_socio      NUMBER,
+  codigo_alumno VARCHAR2(15),
+  campo         VARCHAR2(30),
+  valor_ant     VARCHAR2(150),
+  valor_nuevo   VARCHAR2(150)
+);
+
+CREATE TABLE aud_rechazos (
+  id_aud    NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fecha     TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+  usuario   VARCHAR2(60) DEFAULT USER,
+  id_socio  NUMBER,
+  id_libro  NUMBER,
+  motivo    VARCHAR2(60) NOT NULL
+);
+
+-- Tabla temporal de sesión: los reportes complejos y de control arman aquí su resultado.
+CREATE GLOBAL TEMPORARY TABLE tmp_rep (
+  orden NUMBER,
+  c1 VARCHAR2(200), c2 VARCHAR2(200), c3 VARCHAR2(200),
+  c4 VARCHAR2(200), c5 VARCHAR2(200), c6 VARCHAR2(200),
+  n1 NUMBER, n2 NUMBER, n3 NUMBER, n4 NUMBER
+) ON COMMIT PRESERVE ROWS;

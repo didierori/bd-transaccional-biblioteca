@@ -1,0 +1,58 @@
+CREATE OR REPLACE FUNCTION fn_calcular_multa(p_dias NUMBER, p_tipo VARCHAR2 DEFAULT 'PRE')
+RETURN NUMBER IS
+  v_tarifa NUMBER;
+BEGIN
+  IF p_dias IS NULL OR p_dias <= 0 THEN RETURN 0; END IF;
+  v_tarifa := CASE p_tipo WHEN 'POS' THEN 1.50 ELSE 1.00 END;   
+  RETURN LEAST(p_dias * v_tarifa, 50);                           
+END;
+/
+CREATE OR REPLACE FUNCTION fn_dias_atraso(p_venc DATE, p_dev DATE) RETURN NUMBER IS
+BEGIN
+  RETURN GREATEST(TRUNC(NVL(p_dev, SYSDATE)) - TRUNC(p_venc), 0);
+END;
+/
+CREATE OR REPLACE FUNCTION fn_ingresos_mes(p_anio NUMBER, p_mes NUMBER) RETURN NUMBER IS
+  v_ini   DATE := TO_DATE(p_anio || '-' || LPAD(p_mes, 2, '0') || '-01', 'YYYY-MM-DD');
+  v_total NUMBER;
+BEGIN
+  SELECT NVL(SUM(monto), 0) INTO v_total
+    FROM multas
+   WHERE pagada = 'S' AND fecha_pago >= v_ini AND fecha_pago < ADD_MONTHS(v_ini, 1);
+  RETURN v_total;
+END;
+/
+CREATE OR REPLACE FUNCTION fn_deuda_socio(p_id_socio NUMBER) RETURN NUMBER IS
+  v_deuda NUMBER;
+BEGIN
+  SELECT NVL(SUM(m.monto), 0) INTO v_deuda
+    FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+   WHERE p.id_socio = p_id_socio AND m.pagada = 'N';
+  RETURN v_deuda;
+END;
+/
+CREATE OR REPLACE FUNCTION fn_stock_estado(p_disp NUMBER, p_total NUMBER) RETURN VARCHAR2 IS
+BEGIN
+  RETURN CASE WHEN p_disp <= 0 THEN 'AGOTADO'
+              WHEN p_disp * 4 <= p_total THEN 'BAJO'
+              ELSE 'NORMAL' END;
+END;
+/
+CREATE OR REPLACE FUNCTION fn_clasificar(p_prestamos NUMBER, p_multas NUMBER, p_pendientes NUMBER)
+RETURN VARCHAR2 IS
+BEGIN
+  IF p_pendientes >= 2 THEN RETURN 'MOROSO';
+  ELSIF p_multas = 0 THEN RETURN 'A - EXCELENTE';
+  ELSIF p_multas / GREATEST(p_prestamos, 1) <= 0.25 THEN RETURN 'B - REGULAR';
+  ELSE RETURN 'C - RIESGO';
+  END IF;
+END;
+/
+CREATE OR REPLACE FUNCTION fn_cambio(p_ant VARCHAR2, p_nuevo VARCHAR2) RETURN VARCHAR2 IS
+BEGIN
+  RETURN CASE WHEN p_ant IS NULL THEN 'NUEVO: ' || p_nuevo
+              WHEN p_nuevo IS NULL THEN 'ELIMINADO (era ' || p_ant || ')'
+              WHEN p_ant = p_nuevo THEN 'sin cambio de estado'
+              ELSE p_ant || ' -> ' || p_nuevo END;
+END;
+/

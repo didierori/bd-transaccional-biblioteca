@@ -1,0 +1,83 @@
+CREATE OR REPLACE PROCEDURE sp_rep_k01_auditoria_prestamos(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  DELETE FROM tmp_rep;
+  INSERT INTO tmp_rep(orden, c1, c2, c3, c4, c5, c6, n1)
+  SELECT ROW_NUMBER() OVER (ORDER BY a.fecha DESC, a.id_aud DESC),
+         TO_CHAR(a.fecha, 'YYYY-MM-DD HH24:MI:SS'), a.operacion, a.usuario,
+         s.codigo_alumno, l.titulo, fn_cambio(a.estado_ant, a.estado_nuevo), a.id_prestamo
+    FROM aud_prestamos a
+    LEFT JOIN socios s ON s.id_socio = a.id_socio
+    LEFT JOIN libros l ON l.id_libro = a.id_libro
+   ORDER BY a.fecha DESC, a.id_aud DESC
+   FETCH FIRST 200 ROWS ONLY;
+  OPEN p_cur FOR
+    SELECT c1 AS fecha_hora, c2 AS operacion, c3 AS usuario, c4 AS codigo_alumno,
+           c5 AS libro, c6 AS cambio_estado, n1 AS id_prestamo
+      FROM tmp_rep ORDER BY orden;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_k02_control_multas(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  DELETE FROM tmp_rep;
+  INSERT INTO tmp_rep(orden, c1, c2, c3, n1, n2, n3)
+  SELECT ROW_NUMBER() OVER (ORDER BY a.fecha DESC, a.id_aud DESC),
+         TO_CHAR(a.fecha, 'YYYY-MM-DD HH24:MI:SS'),
+         CASE WHEN a.operacion = 'INSERT' THEN 'MULTA GENERADA'
+              WHEN a.operacion = 'DELETE' THEN 'MULTA CONDONADA'
+              WHEN a.pagada_ant = 'N' AND a.pagada_nuevo = 'S' THEN 'MULTA PAGADA'
+              ELSE 'MULTA MODIFICADA' END,
+         a.usuario, a.id_multa, a.id_prestamo, a.monto
+    FROM aud_multas a
+   ORDER BY a.fecha DESC, a.id_aud DESC
+   FETCH FIRST 200 ROWS ONLY;
+  OPEN p_cur FOR
+    SELECT c1 AS fecha_hora, c2 AS evento, c3 AS usuario, n1 AS id_multa,
+           n2 AS id_prestamo, n3 AS monto
+      FROM tmp_rep ORDER BY orden;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_k03_control_inventario(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  DELETE FROM tmp_rep;
+  INSERT INTO tmp_rep(orden, c1, c2, c3, n1, n2, n3, n4)
+  SELECT ROW_NUMBER() OVER (ORDER BY a.fecha DESC, a.id_aud DESC),
+         TO_CHAR(a.fecha, 'YYYY-MM-DD HH24:MI:SS'), l.titulo, a.motivo,
+         a.total_ant, a.total_nuevo, a.disp_ant, a.disp_nuevo
+    FROM aud_stock a LEFT JOIN libros l ON l.id_libro = a.id_libro
+   ORDER BY a.fecha DESC, a.id_aud DESC
+   FETCH FIRST 200 ROWS ONLY;
+  OPEN p_cur FOR
+    SELECT c1 AS fecha_hora, c2 AS libro, c3 AS motivo, n1 AS total_anterior,
+           n2 AS total_nuevo, n3 AS disponibles_anterior, n4 AS disponibles_nuevo
+      FROM tmp_rep ORDER BY orden;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_k04_control_socios(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  DELETE FROM tmp_rep;
+  INSERT INTO tmp_rep(orden, c1, c2, c3, c4, c5, c6)
+  SELECT ROW_NUMBER() OVER (ORDER BY a.fecha DESC, a.id_aud DESC),
+         TO_CHAR(a.fecha, 'YYYY-MM-DD HH24:MI:SS'), a.operacion, a.codigo_alumno,
+         a.campo, a.valor_ant, a.valor_nuevo
+    FROM aud_socios a
+   ORDER BY a.fecha DESC, a.id_aud DESC
+   FETCH FIRST 200 ROWS ONLY;
+  OPEN p_cur FOR
+    SELECT c1 AS fecha_hora, c2 AS operacion, c3 AS codigo_alumno, c4 AS campo,
+           c5 AS valor_anterior, c6 AS valor_nuevo
+      FROM tmp_rep ORDER BY orden;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_k05_prestamos_rechazados(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  DELETE FROM tmp_rep;
+  INSERT INTO tmp_rep(orden, c1, c2, n1, n2)
+  SELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, a.motivo), a.motivo,
+         TO_CHAR(MAX(a.fecha), 'YYYY-MM-DD HH24:MI:SS'), COUNT(*), COUNT(DISTINCT a.id_socio)
+    FROM aud_rechazos a
+   GROUP BY a.motivo;
+  OPEN p_cur FOR
+    SELECT c1 AS motivo_rechazo, n1 AS intentos, n2 AS socios_distintos, c2 AS ultimo_intento
+      FROM tmp_rep ORDER BY orden;
+END;
+/

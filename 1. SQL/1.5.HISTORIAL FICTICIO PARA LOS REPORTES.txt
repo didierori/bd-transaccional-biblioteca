@@ -1,0 +1,67 @@
+DECLARE
+  TYPE t_ids IS TABLE OF NUMBER;
+  l_libros t_ids;
+  l_socios t_ids;
+  v_libro  NUMBER;
+  v_socio  NUMBER;
+  v_tipo   VARCHAR2(3);
+  v_id     NUMBER;
+  v_ini    DATE;
+  v_venc   DATE;
+  v_dev    DATE;
+  v_r      NUMBER;
+  v_atraso NUMBER;
+  v_pag    CHAR(1);
+BEGIN
+  SELECT id_libro BULK COLLECT INTO l_libros FROM libros;
+  SELECT id_socio BULK COLLECT INTO l_socios FROM socios;
+
+  FOR i IN 1..6000 LOOP
+    v_libro := l_libros(TRUNC(DBMS_RANDOM.VALUE(1, l_libros.COUNT + 1)));
+    v_socio := l_socios(TRUNC(DBMS_RANDOM.VALUE(1, l_socios.COUNT + 1)));
+    v_r := DBMS_RANDOM.VALUE(0, 1);
+
+    IF v_r >= 0.97 THEN                                   -- préstamo aún activo (reciente)
+      v_ini := TRUNC(SYSDATE) - TRUNC(DBMS_RANDOM.VALUE(1, 30));
+      v_dev := NULL;
+    ELSE
+      v_ini := TRUNC(SYSDATE) - TRUNC(DBMS_RANDOM.VALUE(45, 1826));   -- hasta ~5 años atrás
+      IF v_r < 0.70 THEN                                  -- devuelto a tiempo
+        v_dev := v_ini + TRUNC(DBMS_RANDOM.VALUE(1, 15));
+      ELSE                                                -- devuelto con atraso
+        v_dev := LEAST(v_ini + 14 + TRUNC(DBMS_RANDOM.VALUE(1, 31)), TRUNC(SYSDATE));
+      END IF;
+    END IF;
+    v_venc := v_ini + 14;
+
+    INSERT INTO prestamos(id_libro, id_socio, fecha_prestamo, fecha_vencimiento, fecha_devolucion, estado)
+    VALUES (v_libro, v_socio, v_ini, v_venc, v_dev,
+            CASE WHEN v_dev IS NULL THEN 'ACTIVO' ELSE 'DEVUELTO' END)
+    RETURNING id_prestamo INTO v_id;
+
+    IF v_dev IS NOT NULL AND v_dev > v_venc THEN
+      v_atraso := v_dev - v_venc;
+      SELECT tipo INTO v_tipo FROM socios WHERE id_socio = v_socio;
+      v_pag := CASE WHEN DBMS_RANDOM.VALUE(0, 1) < 0.65 THEN 'S' ELSE 'N' END;
+      INSERT INTO multas(id_prestamo, dias_atraso, monto, fecha_multa, pagada, fecha_pago)
+      VALUES (v_id, v_atraso, fn_calcular_multa(v_atraso, v_tipo), v_dev, v_pag,
+              CASE WHEN v_pag = 'S'
+                   THEN LEAST(v_dev + TRUNC(DBMS_RANDOM.VALUE(0, 20)), TRUNC(SYSDATE)) END);
+    END IF;
+  END LOOP;
+
+  -- Cuadrar inventario con los préstamos activos generados
+  UPDATE libros l
+     SET ejemplares_total = GREATEST(ejemplares_total,
+         (SELECT COUNT(*) FROM prestamos p WHERE p.id_libro = l.id_libro AND p.estado = 'ACTIVO'));
+  UPDATE libros l
+     SET ejemplares_disponibles = ejemplares_total -
+         (SELECT COUNT(*) FROM prestamos p WHERE p.id_libro = l.id_libro AND p.estado = 'ACTIVO');
+  COMMIT;
+END;
+/
+
+-- Verificación
+SELECT 'prestamos' tabla, COUNT(*) filas FROM prestamos
+UNION ALL SELECT 'multas', COUNT(*) FROM multas
+UNION ALL SELECT 'ingreso cobrado S/', SUM(monto) FROM multas WHERE pagada = 'S';

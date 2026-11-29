@@ -1,0 +1,377 @@
+CREATE OR REPLACE PROCEDURE pr_log_rechazo(p_id_socio NUMBER, p_id_libro NUMBER, p_motivo VARCHAR2) IS
+  PRAGMA AUTONOMOUS_TRANSACTION;
+BEGIN
+  INSERT INTO aud_rechazos(id_socio, id_libro, motivo) VALUES (p_id_socio, p_id_libro, p_motivo);
+  COMMIT;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_categorias_crear(p_nombre VARCHAR2, p_descripcion VARCHAR2) IS
+BEGIN
+  INSERT INTO categorias(nombre, descripcion) VALUES (p_nombre, p_descripcion);
+  COMMIT;
+EXCEPTION WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe una categoría con ese nombre');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_categorias_listar(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR SELECT id_categoria, nombre, descripcion FROM categorias ORDER BY nombre;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_categorias_obtener(p_id NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR SELECT id_categoria, nombre, descripcion FROM categorias WHERE id_categoria = p_id;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_categorias_actualizar(p_id NUMBER, p_nombre VARCHAR2, p_descripcion VARCHAR2) IS
+BEGIN
+  UPDATE categorias SET nombre = p_nombre, descripcion = p_descripcion WHERE id_categoria = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe una categoría con ese nombre');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_categorias_eliminar(p_id NUMBER) IS
+  e_fk EXCEPTION; PRAGMA EXCEPTION_INIT(e_fk, -2292);
+BEGIN
+  DELETE FROM categorias WHERE id_categoria = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN e_fk THEN RAISE_APPLICATION_ERROR(-20004, 'No se puede eliminar: la categoría tiene libros asociados');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_autores_crear(p_nombre VARCHAR2, p_nacionalidad VARCHAR2, p_fecha_nacimiento VARCHAR2) IS
+BEGIN
+  INSERT INTO autores(nombre, nacionalidad, fecha_nacimiento)
+  VALUES (p_nombre, p_nacionalidad, TO_DATE(p_fecha_nacimiento, 'YYYY-MM-DD'));
+  COMMIT;
+EXCEPTION WHEN OTHERS THEN
+  IF SQLCODE IN (-1830, -1840, -1841, -1843, -1847, -1861) THEN
+    RAISE_APPLICATION_ERROR(-20005, 'Fecha inválida, use el formato AAAA-MM-DD');
+  END IF;
+  RAISE;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_autores_listar(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_autor, nombre, nacionalidad, TO_CHAR(fecha_nacimiento,'YYYY-MM-DD') fecha_nacimiento
+    FROM autores ORDER BY nombre;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_autores_obtener(p_id NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_autor, nombre, nacionalidad, TO_CHAR(fecha_nacimiento,'YYYY-MM-DD') fecha_nacimiento
+    FROM autores WHERE id_autor = p_id;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_autores_actualizar(p_id NUMBER, p_nombre VARCHAR2, p_nacionalidad VARCHAR2, p_fecha_nacimiento VARCHAR2) IS
+BEGIN
+  UPDATE autores SET nombre = p_nombre, nacionalidad = p_nacionalidad,
+         fecha_nacimiento = TO_DATE(p_fecha_nacimiento, 'YYYY-MM-DD')
+  WHERE id_autor = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN OTHERS THEN
+  IF SQLCODE IN (-1830, -1840, -1841, -1843, -1847, -1861) THEN
+    RAISE_APPLICATION_ERROR(-20005, 'Fecha inválida, use el formato AAAA-MM-DD');
+  END IF;
+  RAISE;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_autores_eliminar(p_id NUMBER) IS
+  e_fk EXCEPTION; PRAGMA EXCEPTION_INIT(e_fk, -2292);
+BEGIN
+  DELETE FROM autores WHERE id_autor = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN e_fk THEN RAISE_APPLICATION_ERROR(-20004, 'No se puede eliminar: el autor tiene libros asociados');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_editoriales_crear(p_nombre VARCHAR2, p_pais VARCHAR2) IS
+BEGIN
+  INSERT INTO editoriales(nombre, pais) VALUES (p_nombre, p_pais);
+  COMMIT;
+EXCEPTION WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe una editorial con ese nombre');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_editoriales_listar(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR SELECT id_editorial, nombre, pais FROM editoriales ORDER BY nombre;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_editoriales_obtener(p_id NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR SELECT id_editorial, nombre, pais FROM editoriales WHERE id_editorial = p_id;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_editoriales_actualizar(p_id NUMBER, p_nombre VARCHAR2, p_pais VARCHAR2) IS
+BEGIN
+  UPDATE editoriales SET nombre = p_nombre, pais = p_pais WHERE id_editorial = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe una editorial con ese nombre');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_editoriales_eliminar(p_id NUMBER) IS
+  e_fk EXCEPTION; PRAGMA EXCEPTION_INIT(e_fk, -2292);
+BEGIN
+  DELETE FROM editoriales WHERE id_editorial = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN e_fk THEN RAISE_APPLICATION_ERROR(-20004, 'No se puede eliminar: la editorial tiene libros asociados');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_libros_crear(
+  p_isbn VARCHAR2, p_titulo VARCHAR2, p_anio_publicacion NUMBER,
+  p_id_autor NUMBER, p_id_editorial NUMBER, p_id_categoria NUMBER, p_ejemplares_total NUMBER) IS
+  e_padre EXCEPTION; PRAGMA EXCEPTION_INIT(e_padre, -2291);
+BEGIN
+  INSERT INTO libros(isbn, titulo, anio_publicacion, id_autor, id_editorial, id_categoria,
+                     ejemplares_total, ejemplares_disponibles)
+  VALUES (p_isbn, p_titulo, p_anio_publicacion, p_id_autor, p_id_editorial, p_id_categoria,
+          NVL(p_ejemplares_total,1), NVL(p_ejemplares_total,1));
+  COMMIT;
+EXCEPTION
+  WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe un libro con ese ISBN');
+  WHEN e_padre THEN RAISE_APPLICATION_ERROR(-20006, 'Autor, editorial o categoría inexistente');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_libros_listar(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT l.id_libro, l.isbn, l.titulo, l.anio_publicacion,
+           a.nombre autor, e.nombre editorial, c.nombre categoria,
+           l.ejemplares_total, l.ejemplares_disponibles,
+           l.id_autor, l.id_editorial, l.id_categoria
+    FROM libros l
+    JOIN autores a      ON a.id_autor = l.id_autor
+    JOIN editoriales e  ON e.id_editorial = l.id_editorial
+    JOIN categorias c   ON c.id_categoria = l.id_categoria
+    ORDER BY l.titulo;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_libros_obtener(p_id NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_libro, isbn, titulo, anio_publicacion, id_autor, id_editorial, id_categoria, ejemplares_total
+    FROM libros WHERE id_libro = p_id;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_libros_actualizar(
+  p_id NUMBER, p_isbn VARCHAR2, p_titulo VARCHAR2, p_anio_publicacion NUMBER,
+  p_id_autor NUMBER, p_id_editorial NUMBER, p_id_categoria NUMBER, p_ejemplares_total NUMBER) IS
+  v_total NUMBER; v_disp NUMBER; v_nuevo_disp NUMBER;
+  e_padre EXCEPTION; PRAGMA EXCEPTION_INIT(e_padre, -2291);
+BEGIN
+  SELECT ejemplares_total, ejemplares_disponibles INTO v_total, v_disp
+    FROM libros WHERE id_libro = p_id FOR UPDATE;
+  v_nuevo_disp := v_disp + (NVL(p_ejemplares_total,1) - v_total);
+  IF v_nuevo_disp < 0 THEN
+    RAISE_APPLICATION_ERROR(-20003, 'No se puede reducir: hay más ejemplares prestados que el nuevo total');
+  END IF;
+  UPDATE libros SET isbn = p_isbn, titulo = p_titulo, anio_publicacion = p_anio_publicacion,
+         id_autor = p_id_autor, id_editorial = p_id_editorial, id_categoria = p_id_categoria,
+         ejemplares_total = NVL(p_ejemplares_total,1), ejemplares_disponibles = v_nuevo_disp
+  WHERE id_libro = p_id;
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado');
+  WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe un libro con ese ISBN');
+  WHEN e_padre THEN RAISE_APPLICATION_ERROR(-20006, 'Autor, editorial o categoría inexistente');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_libros_eliminar(p_id NUMBER) IS
+  e_fk EXCEPTION; PRAGMA EXCEPTION_INIT(e_fk, -2292);
+BEGIN
+  DELETE FROM libros WHERE id_libro = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN e_fk THEN RAISE_APPLICATION_ERROR(-20004, 'No se puede eliminar: el libro tiene préstamos registrados');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_socios_crear(
+  p_codigo_alumno VARCHAR2, p_nombres VARCHAR2, p_apellidos VARCHAR2, p_email VARCHAR2,
+  p_telefono VARCHAR2, p_programa VARCHAR2, p_tipo VARCHAR2, p_estado VARCHAR2) IS
+BEGIN
+  INSERT INTO socios(codigo_alumno, nombres, apellidos, email, telefono, programa, tipo, estado)
+  VALUES (p_codigo_alumno, p_nombres, p_apellidos, p_email, p_telefono, p_programa,
+          NVL(p_tipo,'PRE'), NVL(p_estado,'ACTIVO'));
+  COMMIT;
+EXCEPTION WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe un socio con ese código de alumno');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_socios_listar(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_socio, codigo_alumno, nombres, apellidos, email, telefono, programa, tipo,
+           TO_CHAR(fecha_registro,'YYYY-MM-DD') fecha_registro, estado
+    FROM socios ORDER BY apellidos, nombres;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_socios_obtener(p_id NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_socio, codigo_alumno, nombres, apellidos, email, telefono, programa, tipo, estado
+    FROM socios WHERE id_socio = p_id;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_socios_actualizar(
+  p_id NUMBER, p_codigo_alumno VARCHAR2, p_nombres VARCHAR2, p_apellidos VARCHAR2, p_email VARCHAR2,
+  p_telefono VARCHAR2, p_programa VARCHAR2, p_tipo VARCHAR2, p_estado VARCHAR2) IS
+BEGIN
+  UPDATE socios SET codigo_alumno = p_codigo_alumno, nombres = p_nombres, apellidos = p_apellidos,
+         email = p_email, telefono = p_telefono, programa = p_programa,
+         tipo = NVL(p_tipo,'PRE'), estado = NVL(p_estado,'ACTIVO')
+  WHERE id_socio = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN DUP_VAL_ON_INDEX THEN RAISE_APPLICATION_ERROR(-20001, 'Ya existe un socio con ese código de alumno');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_socios_eliminar(p_id NUMBER) IS
+  e_fk EXCEPTION; PRAGMA EXCEPTION_INIT(e_fk, -2292);
+BEGIN
+  DELETE FROM socios WHERE id_socio = p_id;
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20002, 'Registro no encontrado'); END IF;
+  COMMIT;
+EXCEPTION WHEN e_fk THEN RAISE_APPLICATION_ERROR(-20004, 'No se puede eliminar: el socio tiene préstamos registrados (inactívelo en su lugar)');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_prestamos_registrar(p_id_libro NUMBER, p_id_socio NUMBER, p_dias NUMBER) IS
+  v_disp NUMBER; v_estado VARCHAR2(10); v_activos NUMBER; v_pend NUMBER;
+BEGIN
+  IF NVL(p_dias, 14) NOT BETWEEN 1 AND 60 THEN
+    RAISE_APPLICATION_ERROR(-20017, 'Los días de préstamo deben estar entre 1 y 60');
+  END IF;
+
+  SELECT estado INTO v_estado FROM socios WHERE id_socio = p_id_socio;
+  IF v_estado <> 'ACTIVO' THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'SOCIO INACTIVO');
+    RAISE_APPLICATION_ERROR(-20010, 'El socio está inactivo');
+  END IF;
+
+  SELECT COUNT(*) INTO v_pend
+    FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+   WHERE p.id_socio = p_id_socio AND m.pagada = 'N';
+  IF v_pend > 0 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'MULTAS PENDIENTES');
+    RAISE_APPLICATION_ERROR(-20016, 'El socio tiene multas pendientes de pago');
+  END IF;
+
+  SELECT COUNT(*) INTO v_activos FROM prestamos WHERE id_socio = p_id_socio AND estado = 'ACTIVO';
+  IF v_activos >= 3 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'LIMITE DE 3 PRESTAMOS');
+    RAISE_APPLICATION_ERROR(-20011, 'El socio ya tiene 3 préstamos activos');
+  END IF;
+
+  SELECT ejemplares_disponibles INTO v_disp FROM libros WHERE id_libro = p_id_libro FOR UPDATE;
+  IF v_disp <= 0 THEN
+    pr_log_rechazo(p_id_socio, p_id_libro, 'SIN EJEMPLARES');
+    RAISE_APPLICATION_ERROR(-20012, 'No hay ejemplares disponibles');
+  END IF;
+
+  INSERT INTO prestamos(id_libro, id_socio, fecha_prestamo, fecha_vencimiento)
+  VALUES (p_id_libro, p_id_socio, SYSDATE, SYSDATE + NVL(p_dias, 14));
+  UPDATE libros SET ejemplares_disponibles = ejemplares_disponibles - 1 WHERE id_libro = p_id_libro;
+  COMMIT;
+EXCEPTION WHEN NO_DATA_FOUND THEN RAISE_APPLICATION_ERROR(-20002, 'Libro o socio no encontrado');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_prestamos_devolver(p_id NUMBER) IS
+  v_libro NUMBER; v_socio NUMBER; v_venc DATE; v_estado VARCHAR2(10);
+  v_tipo VARCHAR2(3); v_atraso NUMBER;
+BEGIN
+  SELECT id_libro, id_socio, fecha_vencimiento, estado INTO v_libro, v_socio, v_venc, v_estado
+    FROM prestamos WHERE id_prestamo = p_id FOR UPDATE;
+  IF v_estado = 'DEVUELTO' THEN RAISE_APPLICATION_ERROR(-20013, 'El préstamo ya fue devuelto'); END IF;
+
+  UPDATE prestamos SET estado = 'DEVUELTO', fecha_devolucion = SYSDATE WHERE id_prestamo = p_id;
+  UPDATE libros SET ejemplares_disponibles = ejemplares_disponibles + 1 WHERE id_libro = v_libro;
+
+  v_atraso := fn_dias_atraso(v_venc, SYSDATE);
+  IF v_atraso > 0 THEN
+    SELECT tipo INTO v_tipo FROM socios WHERE id_socio = v_socio;
+    INSERT INTO multas(id_prestamo, dias_atraso, monto, fecha_multa)
+    VALUES (p_id, v_atraso, fn_calcular_multa(v_atraso, v_tipo), SYSDATE);
+  END IF;
+  COMMIT;
+EXCEPTION WHEN NO_DATA_FOUND THEN RAISE_APPLICATION_ERROR(-20002, 'Préstamo no encontrado');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_prestamos_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT p.id_prestamo, l.titulo libro, s.nombres || ' ' || s.apellidos socio,
+           TO_CHAR(p.fecha_prestamo,'YYYY-MM-DD') fecha_prestamo,
+           TO_CHAR(p.fecha_vencimiento,'YYYY-MM-DD') fecha_vencimiento,
+           TO_CHAR(p.fecha_devolucion,'YYYY-MM-DD') fecha_devolucion,
+           p.estado
+    FROM prestamos p
+    JOIN libros l ON l.id_libro = p.id_libro
+    JOIN socios s ON s.id_socio = p.id_socio
+    WHERE p_buscar IS NULL
+       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || p.estado)
+          LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+    ORDER BY p.fecha_prestamo DESC, p.id_prestamo DESC
+    FETCH FIRST 300 ROWS ONLY;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_prestamos_eliminar(p_id NUMBER) IS
+  v_libro NUMBER; v_estado VARCHAR2(10); v_multas NUMBER;
+BEGIN
+  SELECT id_libro, estado INTO v_libro, v_estado FROM prestamos WHERE id_prestamo = p_id FOR UPDATE;
+  SELECT COUNT(*) INTO v_multas FROM multas WHERE id_prestamo = p_id;
+  IF v_multas > 0 THEN
+    RAISE_APPLICATION_ERROR(-20014, 'No se puede eliminar: el préstamo tiene una multa registrada');
+  END IF;
+  DELETE FROM prestamos WHERE id_prestamo = p_id;
+  IF v_estado = 'ACTIVO' THEN
+    UPDATE libros SET ejemplares_disponibles = ejemplares_disponibles + 1 WHERE id_libro = v_libro;
+  END IF;
+  COMMIT;
+EXCEPTION WHEN NO_DATA_FOUND THEN RAISE_APPLICATION_ERROR(-20002, 'Préstamo no encontrado');
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_multas_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT m.id_multa, s.codigo_alumno, s.nombres || ' ' || s.apellidos socio, l.titulo libro,
+           m.dias_atraso, m.monto, TO_CHAR(m.fecha_multa,'YYYY-MM-DD') fecha_multa,
+           m.pagada, TO_CHAR(m.fecha_pago,'YYYY-MM-DD') fecha_pago
+    FROM multas m
+    JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+    JOIN socios s    ON s.id_socio = p.id_socio
+    JOIN libros l    ON l.id_libro = p.id_libro
+    WHERE p_buscar IS NULL
+       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno)
+          LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+    ORDER BY m.fecha_multa DESC, m.id_multa DESC
+    FETCH FIRST 300 ROWS ONLY;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_multas_obtener(p_id NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT id_multa, id_prestamo, dias_atraso, monto, TO_CHAR(fecha_multa,'YYYY-MM-DD') fecha_multa,
+           pagada, TO_CHAR(fecha_pago,'YYYY-MM-DD') fecha_pago
+    FROM multas WHERE id_multa = p_id;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_multas_pagar(p_id NUMBER) IS
+BEGIN
+  UPDATE multas SET pagada = 'S', fecha_pago = SYSDATE WHERE id_multa = p_id AND pagada = 'N';
+  IF SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20015, 'Multa no encontrada o ya pagada'); END IF;
+  COMMIT;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_multas_eliminar(p_id NUMBER) IS
+  v_pag CHAR(1);
+BEGIN
+  SELECT pagada INTO v_pag FROM multas WHERE id_multa = p_id FOR UPDATE;
+  IF v_pag = 'S' THEN RAISE_APPLICATION_ERROR(-20018, 'No se puede eliminar una multa ya pagada'); END IF;
+  DELETE FROM multas WHERE id_multa = p_id;
+  COMMIT;
+EXCEPTION WHEN NO_DATA_FOUND THEN RAISE_APPLICATION_ERROR(-20002, 'Multa no encontrada');
+END;
+/

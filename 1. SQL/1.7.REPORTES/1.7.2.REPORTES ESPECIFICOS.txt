@@ -1,0 +1,179 @@
+-- E01: ingresos por año (últimos 5 años) con variación porcentual contra el año anterior
+CREATE OR REPLACE PROCEDURE sp_rep_e01_ingresos_anuales(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    WITH p AS (
+      SELECT EXTRACT(YEAR FROM fecha_prestamo) AS anio, COUNT(*) AS prestamos
+        FROM prestamos
+       WHERE fecha_prestamo >= ADD_MONTHS(TRUNC(SYSDATE, 'YYYY'), -48)
+       GROUP BY EXTRACT(YEAR FROM fecha_prestamo)),
+    m AS (
+      SELECT EXTRACT(YEAR FROM fecha_multa) AS anio, COUNT(*) AS multas, SUM(monto) AS generado,
+             SUM(CASE WHEN pagada = 'S' THEN monto ELSE 0 END) AS cobrado
+        FROM multas
+       WHERE fecha_multa >= ADD_MONTHS(TRUNC(SYSDATE, 'YYYY'), -48)
+       GROUP BY EXTRACT(YEAR FROM fecha_multa))
+    SELECT p.anio, p.prestamos, NVL(m.multas, 0) AS multas,
+           ROUND(NVL(m.multas, 0) / p.prestamos * 100, 1) AS pct_con_multa,
+           NVL(m.generado, 0) AS generado, NVL(m.cobrado, 0) AS cobrado,
+           ROUND((m.generado - LAG(m.generado) OVER (ORDER BY p.anio))
+                 / NULLIF(LAG(m.generado) OVER (ORDER BY p.anio), 0) * 100, 1) AS variacion_pct
+      FROM p LEFT JOIN m ON m.anio = p.anio
+     ORDER BY p.anio DESC;
+END;
+/
+-- E02: socios cuyas multas de este año superaron su PROPIO máximo anual de los 4 años anteriores
+CREATE OR REPLACE PROCEDURE sp_rep_e02_socios_superaron_historial(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    WITH x AS (
+      SELECT p.id_socio, EXTRACT(YEAR FROM m.fecha_multa) AS anio, SUM(m.monto) AS total
+        FROM multas m JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+       GROUP BY p.id_socio, EXTRACT(YEAR FROM m.fecha_multa)),
+    act AS (SELECT id_socio, total FROM x WHERE anio = EXTRACT(YEAR FROM SYSDATE)),
+    prev AS (
+      SELECT id_socio, MAX(total) AS maximo, ROUND(AVG(total), 2) AS promedio, COUNT(*) AS anios
+        FROM x
+       WHERE anio BETWEEN EXTRACT(YEAR FROM SYSDATE) - 4 AND EXTRACT(YEAR FROM SYSDATE) - 1
+       GROUP BY id_socio)
+    SELECT s.codigo_alumno, s.apellidos || ', ' || s.nombres AS socio, s.programa,
+           act.total AS multas_este_anio, prev.maximo AS maximo_previo,
+           prev.promedio AS promedio_previo, prev.anios AS anios_con_multa,
+           act.total - prev.maximo AS superavit
+      FROM act
+      JOIN prev ON prev.id_socio = act.id_socio
+      JOIN socios s ON s.id_socio = act.id_socio
+     WHERE act.total > prev.maximo
+     ORDER BY superavit DESC, s.apellidos;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e03_top_deudores(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT s.codigo_alumno, s.apellidos || ', ' || s.nombres AS socio, s.email, s.programa,
+           COUNT(*) AS multas_pendientes, SUM(m.monto) AS deuda,
+           MAX(TRUNC(SYSDATE) - TRUNC(m.fecha_multa)) AS dias_deuda_mas_antigua
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN socios s    ON s.id_socio = p.id_socio
+     WHERE m.pagada = 'N'
+     GROUP BY s.codigo_alumno, s.apellidos, s.nombres, s.email, s.programa
+     ORDER BY deuda DESC, multas_pendientes DESC
+     FETCH FIRST 10 ROWS ONLY;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e04_libros_generan_multas(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT l.titulo, a.nombre AS autor, COUNT(m.id_multa) AS multas, SUM(m.monto) AS ingreso,
+           ROUND(AVG(m.dias_atraso), 1) AS dias_atraso_promedio
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN libros l    ON l.id_libro = p.id_libro
+      JOIN autores a   ON a.id_autor = l.id_autor
+     GROUP BY l.titulo, a.nombre
+     ORDER BY ingreso DESC, multas DESC
+     FETCH FIRST 15 ROWS ONLY;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e05_ingresos_programa(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT s.programa, COUNT(DISTINCT s.id_socio) AS socios_con_multa, COUNT(*) AS multas,
+           SUM(m.monto) AS generado,
+           SUM(CASE WHEN m.pagada = 'S' THEN m.monto ELSE 0 END) AS cobrado,
+           SUM(CASE WHEN m.pagada = 'N' THEN m.monto ELSE 0 END) AS pendiente,
+           ROUND(SUM(CASE WHEN m.pagada = 'S' THEN m.monto ELSE 0 END)
+                 / NULLIF(SUM(m.monto), 0) * 100, 1) AS pct_cobrado
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN socios s    ON s.id_socio = p.id_socio
+     GROUP BY s.programa
+     ORDER BY generado DESC;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e06_ranking_categorias(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT c.nombre AS categoria, COUNT(p.id_prestamo) AS prestamos, COUNT(m.id_multa) AS multas,
+           NVL(SUM(m.monto), 0) AS ingreso,
+           RANK() OVER (ORDER BY COUNT(p.id_prestamo) DESC) AS rank_prestamos,
+           RANK() OVER (ORDER BY NVL(SUM(m.monto), 0) DESC) AS rank_ingreso
+      FROM categorias c
+      LEFT JOIN libros l     ON l.id_categoria = c.id_categoria
+      LEFT JOIN prestamos p  ON p.id_libro = l.id_libro
+      LEFT JOIN multas m     ON m.id_prestamo = p.id_prestamo
+     GROUP BY c.nombre
+     ORDER BY rank_ingreso, c.nombre;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e07_socios_reincidentes(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT s.codigo_alumno, s.apellidos || ', ' || s.nombres AS socio, s.programa, s.tipo,
+           COUNT(*) AS multas, SUM(m.monto) AS total_multas,
+           SUM(CASE WHEN m.pagada = 'N' THEN m.monto ELSE 0 END) AS pendiente,
+           TO_CHAR(MAX(m.fecha_multa), 'YYYY-MM-DD') AS ultima_multa
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN socios s    ON s.id_socio = p.id_socio
+     GROUP BY s.codigo_alumno, s.apellidos, s.nombres, s.programa, s.tipo
+    HAVING COUNT(*) >= 3
+     ORDER BY multas DESC, total_multas DESC;
+END;
+/
+-- E08: libros cuyos préstamos de este año superaron su mejor año de los 4 anteriores
+CREATE OR REPLACE PROCEDURE sp_rep_e08_libros_superaron_historial(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    WITH x AS (
+      SELECT id_libro, EXTRACT(YEAR FROM fecha_prestamo) AS anio, COUNT(*) AS n
+        FROM prestamos GROUP BY id_libro, EXTRACT(YEAR FROM fecha_prestamo)),
+    act AS (SELECT id_libro, n FROM x WHERE anio = EXTRACT(YEAR FROM SYSDATE)),
+    prev AS (
+      SELECT id_libro, MAX(n) AS mejor, ROUND(AVG(n), 1) AS promedio
+        FROM x
+       WHERE anio BETWEEN EXTRACT(YEAR FROM SYSDATE) - 4 AND EXTRACT(YEAR FROM SYSDATE) - 1
+       GROUP BY id_libro)
+    SELECT l.titulo, a.nombre AS autor, act.n AS prestamos_este_anio,
+           prev.mejor AS mejor_anio_previo, prev.promedio AS promedio_previo,
+           act.n - prev.mejor AS diferencia
+      FROM act
+      JOIN prev ON prev.id_libro = act.id_libro
+      JOIN libros l ON l.id_libro = act.id_libro
+      JOIN autores a ON a.id_autor = l.id_autor
+     WHERE act.n > prev.mejor
+     ORDER BY diferencia DESC, l.titulo;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e09_pago_por_tipo(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT s.tipo, COUNT(*) AS multas,
+           SUM(CASE WHEN m.pagada = 'S' THEN 1 ELSE 0 END) AS pagadas,
+           ROUND(100 * SUM(CASE WHEN m.pagada = 'S' THEN 1 ELSE 0 END) / COUNT(*), 1) AS pct_pagadas,
+           ROUND(AVG(m.fecha_pago - m.fecha_multa), 1) AS dias_promedio_pago,
+           ROUND(AVG(m.monto), 2) AS monto_promedio,
+           SUM(m.monto) AS total_generado
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN socios s    ON s.id_socio = p.id_socio
+     GROUP BY s.tipo
+     ORDER BY s.tipo;
+END;
+/
+CREATE OR REPLACE PROCEDURE sp_rep_e10_autores_prestados(p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT a.nombre AS autor, a.nacionalidad, COUNT(DISTINCT l.id_libro) AS libros_prestados,
+           COUNT(p.id_prestamo) AS prestamos, COUNT(m.id_multa) AS multas,
+           NVL(SUM(m.monto), 0) AS ingreso_multas
+      FROM autores a
+      JOIN libros l          ON l.id_autor = a.id_autor
+      JOIN prestamos p       ON p.id_libro = l.id_libro
+      LEFT JOIN multas m     ON m.id_prestamo = p.id_prestamo
+     GROUP BY a.nombre, a.nacionalidad
+     ORDER BY prestamos DESC, a.nombre
+     FETCH FIRST 15 ROWS ONLY;
+END;
+/
