@@ -23,8 +23,8 @@ nav button:hover{color:#fff}nav button.act{color:#fff;border-bottom-color:var(--
 main{max-width:1280px;margin:0 auto;padding:22px 24px 60px}
 .hide{display:none!important}
 .card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:18px}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--laton);outline-offset:1px}
-input,select{padding:9px 11px;border:1px solid #b3c3d3;border-radius:6px;font:inherit;background:#fff;color:var(--texto);width:100%}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--laton);outline-offset:1px}
+input,select,textarea{padding:9px 11px;border:1px solid #b3c3d3;border-radius:6px;font:inherit;background:#fff;color:var(--texto);width:100%}
 .btn{background:var(--pino);color:#fff;border:0;padding:9px 16px;border-radius:6px;font:600 14px system-ui;cursor:pointer}
 .btn:hover{background:var(--pino2)}.btn.sec{background:#fff;color:var(--pino);border:1px solid var(--pino)}.btn.sec:hover{background:#e2edf8}
 .btn.mini{padding:4px 10px;font-size:12px;margin-right:4px}.btn.pel{background:#fff;color:var(--rojo);border:1px solid var(--rojo)}.btn.pel:hover{background:#fbe9ec}
@@ -70,14 +70,14 @@ td{padding:7px 10px;border-bottom:1px solid #e4ebf2;white-space:nowrap}tr:nth-ch
 .combo div{padding:7px 10px;cursor:pointer;font-size:13.5px;font-weight:400}.combo div:hover{background:#dcebf7}.combo .nv{color:var(--suave);cursor:default}
 /* portal socio */
 .sec-sp{margin-bottom:20px}.sec-sp h2{font-size:19px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-/* modal login / clave */
+/* modales */
 .modal-bg{position:fixed;inset:0;background:rgba(15,29,44,.58);display:grid;place-items:center;padding:16px;z-index:60}
 .modal{background:#fff;border-radius:12px;max-width:420px;width:100%;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,.3);border-top:4px solid var(--laton)}
 .modal h2{font-size:21px;margin-bottom:4px}.modal p{margin:0 0 14px;color:var(--suave);font-size:14px}
 .tabs-m{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--fondo);padding:4px;border-radius:8px;margin-bottom:14px}
 .tabs-m button{border:0;background:transparent;padding:8px;border-radius:6px;font:600 13.5px system-ui;cursor:pointer;color:var(--suave)}
 .tabs-m button.act{background:#fff;color:var(--pino);box-shadow:0 1px 4px rgba(0,0,0,.12)}
-.modal label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}.modal input{margin-top:4px}
+.modal label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}.modal input,.modal select,.modal textarea{margin-top:4px}
 .modal .m-acc{display:flex;gap:8px;margin-top:14px}.modal .m-acc .btn{flex:1}
 .m-err{color:var(--rojo);font-size:13px;min-height:18px;margin-top:6px}
 #toast{position:fixed;right:20px;bottom:20px;max-width:380px;padding:12px 16px;border-radius:8px;color:#fff;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:70}
@@ -235,6 +235,38 @@ td{padding:7px 10px;border-bottom:1px solid #e4ebf2;white-space:nowrap}tr:nth-ch
   </div>
 </div>
 
+<!-- ===================== MODAL DEVOLUCIÓN E INSPECCIÓN ===================== -->
+<div id="mod-devolver" class="modal-bg hide">
+  <div class="modal" style="max-width:480px">
+    <h2>Registrar devolución e inspección</h2>
+    <p id="dev-info"></p>
+    <div id="dev-alerta-mora" class="hide" style="background:#fbe3e7;color:#9b2536;padding:8px 12px;border-radius:6px;font-size:13px;font-weight:600;margin-bottom:12px"></div>
+    <form id="f-devolver">
+      <label>Estado físico del ejemplar *
+        <select id="dev-estado" required>
+          <option value="BUENO">Bueno — Sin daños (regresa a estantería)</option>
+          <option value="REGULAR">Regular — Desgaste leve (regresa a estantería)</option>
+          <option value="DANADO">Dañado — Requiere reparación (no regresa a stock)</option>
+          <option value="PERDIDO">Perdido — Baja definitiva del ejemplar</option>
+        </select>
+      </label>
+      <div id="dev-dano-box" class="hide">
+        <label id="lbl-dev-monto">Penalidad por daño o reposición (S/)
+          <input id="dev-monto" type="number" step="0.50" min="0" placeholder="Ej. 25.00">
+        </label>
+      </div>
+      <label><span id="lbl-dev-obs">Observaciones (opcional)</span>
+        <textarea id="dev-obs" rows="3" maxlength="500" placeholder="Ej. Portada intacta, páginas completas..." style="resize:vertical"></textarea>
+      </label>
+      <div class="m-err" id="err-dev"></div>
+      <div class="m-acc">
+        <button class="btn ok" type="submit">Confirmar devolución</button>
+        <button class="btn sec" type="button" id="cerrar-dev">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="toast" class="hide" role="status"></div>
 
 <script>
@@ -249,9 +281,9 @@ const json=(m,b)=>({method:m,headers:{'Content-Type':'application/json'},body:JS
 let tt;function aviso(t,ok){const e=$('#toast');e.textContent=t;e.className=ok?'ok':'err';clearTimeout(tt);tt=setTimeout(()=>e.classList.add('hide'),ok?3200:7000)}
 
 const GRUPOS={'Básico':'Básicos','Específico':'Específicos','Complejo':'Complejos','Control':'Control'};
-const COL={dias_retraso:'días de retraso',dias_deuda:'días de deuda',dias_vencido:'días vencido',anio:'año',anio_publicacion:'año',ejemplares_total:'total',ejemplares_disponibles:'disponibles',en_reserva:'en reserva',vence_retiro:'vence retiro'};
-const BADGE={ACTIVO:'ok',INACTIVO:'gris',DEVUELTO:'azul',VENCIDO:'mal',DISPONIBLE:'ok','POCAS UNIDADES':'amb',AGOTADO:'mal',PENDIENTE:'amb',COMPLETADA:'azul',CANCELADA:'gris',EXPIRADA:'mal',S:'ok',N:'mal',PRE:'azul',POS:'mor',ADMIN:'mor',BIBLIOTECARIO:'azul'};
-function celda(c,v){if(v==null)return '';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo'].includes(c)&&BADGE[s];
+const COL={dias_retraso:'días de retraso',dias_deuda:'días de deuda',dias_vencido:'días vencido',anio:'año',anio_publicacion:'año',ejemplares_total:'total',ejemplares_disponibles:'disponibles',en_reserva:'en reserva',vence_retiro:'vence retiro',estado_devolucion:'condición',observaciones_devolucion:'observaciones',monto_dano:'cargo daño',motivo:'motivo'};
+const BADGE={ACTIVO:'ok',INACTIVO:'gris',DEVUELTO:'azul',VENCIDO:'mal',DISPONIBLE:'ok','POCAS UNIDADES':'amb',AGOTADO:'mal',PENDIENTE:'amb',COMPLETADA:'azul',CANCELADA:'gris',EXPIRADA:'mal',S:'ok',N:'mal',PRE:'azul',POS:'mor',ADMIN:'mor',BIBLIOTECARIO:'azul',BUENO:'ok',REGULAR:'amb',DANADO:'mal',PERDIDO:'mal',MORA:'amb',DANO:'mal',MORA_Y_DANO:'mal'};
+function celda(c,v){if(v==null)return '';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo','estado_devolucion','motivo'].includes(c)&&BADGE[s];
  if(k){const lbl=c==='pagada'?(s==='S'?'Pagada':'Pendiente'):(c==='activo'?(s==='S'?'Sí':'No'):s);return `<span class="bd ${k}">${esc(lbl)}</span>`}
  return esc(s)}
 
@@ -518,6 +550,7 @@ function pintar(){const e=META[entSel],t=$('#m-tabla'),cols=DATOS.columnas.filte
  t.innerHTML=h;
  t.onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;const fila=VISTA[b.parentElement.dataset.i],id=fila[e.id];
   try{if(b.dataset.a==='edit'){editId=id;await formulario(fila);return}
+   if(b.dataset.a==='devolver'){abrirModalDevolucion(fila);return}
    if(b.dataset.a==='del'){if(!confirm('¿Confirmar eliminación del registro?'))return;await api(`/api/${entSel}/${id}`,{method:'DELETE'});aviso('Registro eliminado',true)}
    else{
     if(b.dataset.a==='cancelar'&&!confirm('¿Cancelar esta reserva?'))return;
@@ -527,6 +560,1864 @@ function pintar(){const e=META[entSel],t=$('#m-tabla'),cols=DATOS.columnas.filte
     aviso(msgs[et]||'Operación completada',true);
    }
    cargarTabla()}catch(er){aviso(er.message,false)}}}
+
+/* ---------- modal devolución e inspección ---------- */
+let devPrestamoId=null;
+function actualizarCamposDevolucion(){
+ const est=$('#dev-estado').value;
+ const critico=est==='DANADO'||est==='PERDIDO';
+ $('#dev-dano-box').classList.toggle('hide',!critico);
+ $('#dev-monto').required=est==='PERDIDO';
+ if(!critico)$('#dev-monto').value='';
+ $('#lbl-dev-monto').firstChild.textContent=est==='PERDIDO'?'Costo de reposición del libro (S/) *':'Penalidad por reparación / daño (S/)';
+ $('#lbl-dev-obs').textContent=critico?'Observaciones detalladas del daño o pérdida *':'Observaciones (opcional)';
+ $('#dev-obs').required=critico;
+}
+function abrirModalDevolucion(fila){
+ devPrestamoId=fila.id_prestamo;
+ $('#dev-info').innerHTML=`<b>${esc(fila.libro)}</b><br>Socio: ${esc(fila.socio)} · Vencimiento: <b>${esc(fila.fecha_vencimiento)}</b>`;
+ const hoy=new Date().toLocaleDateString('en-CA');
+ const vencido=fila.fecha_vencimiento&&fila.fecha_vencimiento<hoy;
+ $('#dev-alerta-mora').classList.toggle('hide',!vencido);
+ if(vencido)$('#dev-alerta-mora').textContent='Préstamo vencido: se calculará automáticamente la multa por días de atraso.';
+ $('#f-devolver').reset();
+ $('#err-dev').textContent='';
+ actualizarCamposDevolucion();
+ $('#mod-devolver').classList.remove('hide');
+}
+$('#dev-estado').onchange=actualizarCamposDevolucion;
+$('#cerrar-dev').onclick=()=>$('#mod-devolver').classList.add('hide');
+$('#f-devolver').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-dev').textContent='';
+ try{
+  await api(`/api/prestamos/${devPrestamoId}/devolver`,json('POST',{
+   estado_devolucion:$('#dev-estado').value,
+   observaciones:$('#dev-obs').value.trim(),
+   monto_dano:$('#dev-monto').value===''?0:Number($('#dev-monto').value)
+  }));
+  $('#mod-devolver').classList.add('hide');
+  aviso('Devolución e inspección registradas correctamente',true);
+  cargarTabla();
+ }catch(er){$('#err-dev').textContent=er.message}
+};
+
+api('/api/sesion').then(s=>{USER=s.usuario;actualizarUI()}).catch(()=>{});
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteca - Sistema de gestión</title>
+<style>
+:root{--pino:#1e4f7a;--pino2:#153b5c;--laton:#197f98;--fondo:#eef3f8;--tarjeta:#fff;--linea:#d3dde8;--texto:#1b2733;--suave:#566779;--rojo:#b83a4b;--verde:#1f8a70;--azul:#245a9e}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,Segoe UI,Arial,sans-serif;color:var(--texto);background:var(--fondo)}
+h1,h2,h3{font-family:Georgia,'Times New Roman',serif;margin:0}
+header{background:var(--pino);color:#fff;display:flex;align-items:center;gap:24px;padding:0 24px;border-bottom:4px solid var(--laton);flex-wrap:wrap}
+.marca{display:flex;align-items:center;gap:10px;padding:12px 0}.marca b{font:600 21px Georgia,serif}.marca span{font-size:26px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#cfe0f0;padding:16px 14px 12px;font:600 15px system-ui;cursor:pointer;border-bottom:3px solid transparent}
+nav button:hover{color:#fff}nav button.act{color:#fff;border-bottom-color:var(--laton)}
+.usr-bar{margin-left:auto;display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px}
+.usr-pill{background:rgba(255,255,255,.14);padding:4px 11px;border-radius:16px;display:flex;align-items:center;gap:6px}
+.usr-rol{background:var(--laton);color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700}
+.btn-hdr{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);padding:6px 12px;border-radius:6px;font:600 13px system-ui;cursor:pointer}
+.btn-hdr:hover{background:rgba(255,255,255,.24)}
+.btn-hdr.pri{background:var(--laton);border-color:var(--laton)}
+main{max-width:1280px;margin:0 auto;padding:22px 24px 60px}
+.hide{display:none!important}
+.card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:18px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--laton);outline-offset:1px}
+input,select,textarea{padding:9px 11px;border:1px solid #b3c3d3;border-radius:6px;font:inherit;background:#fff;color:var(--texto);width:100%}
+.btn{background:var(--pino);color:#fff;border:0;padding:9px 16px;border-radius:6px;font:600 14px system-ui;cursor:pointer}
+.btn:hover{background:var(--pino2)}.btn.sec{background:#fff;color:var(--pino);border:1px solid var(--pino)}.btn.sec:hover{background:#e2edf8}
+.btn.mini{padding:4px 10px;font-size:12px;margin-right:4px}.btn.pel{background:#fff;color:var(--rojo);border:1px solid var(--rojo)}.btn.pel:hover{background:#fbe9ec}
+.btn.ok{background:var(--verde)}.btn.warn{background:#b9770e}
+/* inicio y kpis */
+.hero{background:var(--pino);color:#fff;border-radius:12px;padding:26px 32px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.hero h1{font-size:28px;margin-bottom:6px}.hero p{margin:0;max-width:65ch;color:#d6e6f5;font-size:15.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--tarjeta);border:1px solid var(--linea);border-left:4px solid var(--laton);border-radius:10px;padding:14px 16px}
+.kpi small{display:block;color:var(--suave);font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+.kpi b{display:block;font:700 24px Georgia,serif;color:var(--pino);margin-top:2px}
+.kpi.alerta{border-left-color:var(--rojo)}.kpi.alerta b{color:var(--rojo)}
+.pasos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0;counter-reset:p}
+.paso{counter-increment:p;position:relative;padding-top:30px}
+.paso:before{content:counter(p);position:absolute;top:-12px;left:16px;background:var(--laton);color:#fff;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 15px Georgia}
+.paso h3{font-size:17px;margin-bottom:4px}.paso p{margin:0 0 12px;color:var(--suave);font-size:14px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:850px){.dos{grid-template-columns:1fr}}
+.card h2{font-size:20px;margin-bottom:8px}.card ul{margin:6px 0 0;padding-left:20px}.card li{margin:4px 0}
+/* reportes */
+.rep{display:grid;grid-template-columns:340px 1fr;gap:18px}@media(max-width:950px){.rep{grid-template-columns:1fr}}
+.lista{padding:0;max-height:80vh;overflow:auto}.lista .bus{padding:12px;position:sticky;top:0;background:#fff;border-bottom:1px solid var(--linea)}
+.lista h3{padding:12px 14px 4px;font-size:15px;color:var(--pino);border-top:1px solid #edf2f7}
+.lista h3:first-child{border-top:0}
+.it{padding:8px 14px;cursor:pointer;border-left:4px solid transparent;font-size:14px}.it:hover{background:#eaf2fa}.it.sel{background:#dbeaf7;border-left-color:var(--laton);font-weight:600}
+.que{background:#f1f6fb;border-left:4px solid var(--laton);padding:10px 14px;border-radius:0 6px 6px 0;margin:10px 0;color:#2b3b4b}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}.params label{font-size:13px;font-weight:600}.params small{display:block;font-weight:400;color:var(--suave)}
+.acc{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+iframe{width:100%;height:68vh;border:1px solid var(--linea);border-radius:8px;background:#fafafa}
+.vacio{padding:46px 20px;text-align:center;color:var(--suave)}.vacio b{display:block;font:600 18px Georgia;color:var(--texto);margin-bottom:4px}
+/* mantenimiento y tablas */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{background:#fff;border:1px solid var(--linea);border-radius:20px;padding:7px 15px;cursor:pointer;font:600 14px system-ui;color:var(--texto)}
+.chip:hover{border-color:var(--pino)}.chip.act{background:var(--pino);color:#fff;border-color:var(--pino)}
+.barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.barra .bus{flex:1;min-width:260px;max-width:460px}#m-count,#c-count{color:var(--suave);font-size:13px}
+form.crud{background:#fff;border:2px solid var(--laton);border-radius:10px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+form.crud h3{grid-column:1/-1;font-size:18px}form.crud label{font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:4px}form.crud label small{font-weight:400;color:var(--suave)}
+form.crud .fa{grid-column:1/-1;display:flex;gap:8px}
+.tabla{overflow:auto;max-height:66vh;background:#fff;border:1px solid var(--linea);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th{position:sticky;top:0;background:var(--pino);color:#fff;text-align:left;padding:9px 10px;white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid #e4ebf2;white-space:nowrap}tr:nth-child(even) td{background:#f4f8fc}tr:hover td{background:#e3eef8}
+.bd{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}.bd.ok{background:#d9f2ee;color:#126b59}.bd.mal{background:#fbe3e7;color:#9b2536}.bd.gris{background:#e6ebf1;color:#4a5a6b}.bd.azul{background:#e1ecf9;color:#1d4a82}.bd.mor{background:#efe6f8;color:#5b2d86}.bd.amb{background:#fef3c7;color:#92400e}
+.combo{position:absolute;z-index:20;top:100%;left:0;right:0;background:#fff;border:1px solid #b3c3d3;border-radius:6px;max-height:230px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.combo div{padding:7px 10px;cursor:pointer;font-size:13.5px;font-weight:400}.combo div:hover{background:#dcebf7}.combo .nv{color:var(--suave);cursor:default}
+/* portal socio */
+.sec-sp{margin-bottom:20px}.sec-sp h2{font-size:19px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* modales */
+.modal-bg{position:fixed;inset:0;background:rgba(15,29,44,.58);display:grid;place-items:center;padding:16px;z-index:60}
+.modal{background:#fff;border-radius:12px;max-width:420px;width:100%;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,.3);border-top:4px solid var(--laton)}
+.modal h2{font-size:21px;margin-bottom:4px}.modal p{margin:0 0 14px;color:var(--suave);font-size:14px}
+.tabs-m{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--fondo);padding:4px;border-radius:8px;margin-bottom:14px}
+.tabs-m button{border:0;background:transparent;padding:8px;border-radius:6px;font:600 13.5px system-ui;cursor:pointer;color:var(--suave)}
+.tabs-m button.act{background:#fff;color:var(--pino);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.modal label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}.modal input,.modal select,.modal textarea{margin-top:4px}
+.modal .m-acc{display:flex;gap:8px;margin-top:14px}.modal .m-acc .btn{flex:1}
+.m-err{color:var(--rojo);font-size:13px;min-height:18px;margin-top:6px}
+#toast{position:fixed;right:20px;bottom:20px;max-width:380px;padding:12px 16px;border-radius:8px;color:#fff;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:70}
+#toast.ok{background:var(--verde)}#toast.err{background:var(--rojo)}
+@media(prefers-reduced-motion:no-preference){#toast{animation:sube .25s}@keyframes sube{from{transform:translateY(12px);opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca"><span>📚</span><b>Biblioteca</b></div>
+  <nav id="nav-main">
+    <button data-t="inicio" class="act">Inicio</button>
+    <button data-t="cat">Catálogo</button>
+    <button data-t="socio" class="hide" id="nav-socio">Mi Portal</button>
+    <button data-t="rep" class="hide" id="nav-rep">Reportes</button>
+    <button data-t="mant" class="hide" id="nav-mant">Gestión de datos</button>
+  </nav>
+  <div class="usr-bar" id="usr-bar">
+    <button class="btn-hdr pri" id="btn-abrir-login">Iniciar sesión</button>
+  </div>
+</header>
+<main>
+<!-- ===================== INICIO ===================== -->
+<section id="s-inicio">
+  <div class="hero">
+    <div>
+      <h1>Sistema de Gestión Bibliotecaria</h1>
+      <p>Consulta pública del catálogo en tiempo real, reservas en línea para estudiantes y administración integral de préstamos, multas y reportes PDF.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" style="background:var(--laton)" data-t2="cat">Explorar catálogo</button>
+      <button class="btn-hdr" id="hero-login">Acceso socios / personal</button>
+    </div>
+  </div>
+
+  <div class="kpis staff-only hide" id="kpi-grid">
+    <div class="kpi"><small>Títulos registrados</small><b id="k-titulos">-</b></div>
+    <div class="kpi"><small>Ejemplares disponibles</small><b id="k-disp">-</b></div>
+    <div class="kpi"><small>Préstamos activos</small><b id="k-act">-</b></div>
+    <div class="kpi alerta"><small>Préstamos vencidos</small><b id="k-venc">-</b></div>
+    <div class="kpi"><small>Reservas en curso</small><b id="k-res">-</b></div>
+    <div class="kpi"><small>Socios activos</small><b id="k-soc">-</b></div>
+  </div>
+
+  <div class="pasos staff-only hide">
+    <div class="card paso"><h3>Catálogo y socios</h3><p>Consulta de libros disponibles, autores y lectores registrados.</p><button class="btn sec" data-ir="libros">Ver libros</button></div>
+    <div class="card paso"><h3>Préstamos y renovaciones</h3><p>Asignación de ejemplares (14 días) y extensión de plazo.</p><button class="btn" data-ir="prestamos" data-nuevo="1">Nuevo préstamo</button></div>
+    <div class="card paso"><h3>Reservas en espera</h3><p>Revisión de solicitudes de alumnos y aprobación como préstamo.</p><button class="btn sec" data-ir="reservas">Ver reservas</button></div>
+    <div class="card paso"><h3>Multas y cobros</h3><p>Control de sanciones pendientes y registro de pagos.</p><button class="btn sec" data-ir="multas">Ver multas</button></div>
+  </div>
+
+  <div class="dos">
+    <div class="card"><h2>Políticas de préstamo, reservas y sanciones</h2><ul>
+      <li>Máximo <b>3 préstamos activos</b> simultáneos por socio (sin duplicar el mismo título).</li>
+      <li>Renovación única de <b>+7 días</b> si el préstamo está vigente y sin lista de espera.</li>
+      <li>Los socios activos pueden <b>reservar</b> títulos del catálogo para su aprobación en mostrador.</li>
+      <li>Tarifa por mora: <b>S/ 1.00/día</b> (Pregrado - PRE) y <b>S/ 1.50/día</b> (Posgrado - POS), con tope de <b>S/ 50.00</b>.</li></ul></div>
+    <div class="card"><h2>Accesos del sistema</h2><ul>
+      <li><b>Catálogo abierto:</b> cualquier visitante puede buscar títulos y verificar stock disponible.</li>
+      <li><b>Portal del Socio:</b> los estudiantes ingresan con su código de alumno para renovar préstamos, reservar libros y revisar multas.</li>
+      <li><b>Panel del Bibliotecario:</b> circulación, aprobación de reservas, mantenimiento y 35 reportes analíticos en PDF con auditoría por operador.</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== CATÁLOGO PÚBLICO ===================== -->
+<section id="s-cat" class="hide">
+  <div class="barra">
+    <input id="c-bus" class="bus" type="search" placeholder="Buscar por título, autor, ISBN, categoría o editorial..." autocomplete="off">
+    <span id="c-count"></span>
+  </div>
+  <div class="tabla"><table id="c-tabla"></table></div>
+</section>
+
+<!-- ===================== PORTAL DEL SOCIO ===================== -->
+<section id="s-socio" class="hide">
+  <div class="card sec-sp" id="sp-perfil" style="background:#f5f9fd"></div>
+  <div class="card sec-sp">
+    <h2>Mis préstamos <small style="font:400 13px system-ui;color:var(--suave)">Puedes renovar 1 vez (+7 días) antes del vencimiento si no hay reservas en espera</small></h2>
+    <div class="tabla"><table id="sp-prestamos"></table></div>
+  </div>
+  <div class="card sec-sp">
+    <h2>Mis reservas <small style="font:400 13px system-ui;color:var(--suave)">Estado de tus solicitudes de reserva</small></h2>
+    <div class="tabla"><table id="sp-reservas"></table></div>
+  </div>
+  <div class="card sec-sp">
+    <h2>Mis multas <span id="sp-deuda" class="bd gris"></span></h2>
+    <div class="tabla"><table id="sp-multas"></table></div>
+  </div>
+</section>
+
+<!-- ===================== REPORTES ===================== -->
+<section id="s-rep" class="rep hide">
+  <div class="card lista" id="lista"><div class="bus"><input id="r-bus" type="search" placeholder="Buscar reporte..." autocomplete="off"></div><div id="lista-i"></div></div>
+  <div class="card" id="visor-c">
+    <div id="r-vacio" class="vacio"><b>Selecciona un reporte</b>El documento PDF se generará en esta vista.</div>
+    <div id="r-det" class="hide">
+      <h2 id="r-tit"></h2>
+      <div class="que" id="r-desc"></div>
+      <div class="params" id="r-params"></div>
+      <div class="acc"><button class="btn" id="r-ver">Actualizar reporte</button><button class="btn sec" id="r-dl">Descargar PDF</button></div>
+      <div id="r-msg" style="min-height:22px;color:var(--rojo)"></div>
+      <iframe id="visor" title="Vista del reporte en PDF"></iframe>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== GESTIÓN ===================== -->
+<section id="s-mant" class="hide">
+  <div class="chips" id="chips"></div>
+  <div class="barra">
+    <input id="m-bus" class="bus" type="search" placeholder="Buscar por nombre, código, título..." autocomplete="off">
+    <button class="btn" id="m-nuevo">+ Nuevo</button><span id="m-count"></span>
+  </div>
+  <form id="m-form" class="crud hide"></form>
+  <div class="tabla"><table id="m-tabla"></table></div>
+</section>
+</main>
+
+<!-- ===================== MODAL LOGIN ===================== -->
+<div id="mod-login" class="modal-bg hide">
+  <div class="modal">
+    <h2>Iniciar sesión</h2>
+    <p id="login-sub">Ingresa con tu cuenta de personal o código de alumno.</p>
+    <div class="tabs-m">
+      <button type="button" id="tab-staff" class="act">Personal</button>
+      <button type="button" id="tab-socio">Estudiante / Socio</button>
+    </div>
+    <form id="f-login">
+      <label id="lbl-usr">Usuario<input id="in-usr" required autocomplete="username" placeholder="Ej. admin"></label>
+      <label>Contraseña<input id="in-pwd" type="password" required autocomplete="current-password"></label>
+      <small id="hint-login" style="color:var(--suave);display:block;margin-top:-4px"></small>
+      <div class="m-err" id="err-login"></div>
+      <div class="m-acc">
+        <button class="btn" type="submit">Entrar</button>
+        <button class="btn sec" type="button" id="cerrar-login">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL CAMBIAR CONTRASEÑA ===================== -->
+<div id="mod-pass" class="modal-bg hide">
+  <div class="modal">
+    <h2>Cambiar contraseña</h2>
+    <p>Actualiza tu clave personal de acceso al sistema.</p>
+    <form id="f-pass">
+      <label>Contraseña actual<input id="p-act" type="password" required></label>
+      <label>Nueva contraseña (mínimo 4 caracteres)<input id="p-new" type="password" minlength="4" required></label>
+      <div class="m-err" id="err-pass"></div>
+      <div class="m-acc">
+        <button class="btn" type="submit">Actualizar clave</button>
+        <button class="btn sec" type="button" id="cerrar-pass">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL DEVOLUCIÓN E INSPECCIÓN ===================== -->
+<div id="mod-devolver" class="modal-bg hide">
+  <div class="modal" style="max-width:480px">
+    <h2>Registrar devolución e inspección</h2>
+    <p id="dev-info"></p>
+    <div id="dev-alerta-mora" class="hide" style="background:#fbe3e7;color:#9b2536;padding:8px 12px;border-radius:6px;font-size:13px;font-weight:600;margin-bottom:12px"></div>
+    <form id="f-devolver">
+      <label>Estado físico del ejemplar *
+        <select id="dev-estado" required>
+          <option value="BUENO">Bueno — Sin daños (regresa a estantería)</option>
+          <option value="REGULAR">Regular — Desgaste leve (regresa a estantería)</option>
+          <option value="DANADO">Dañado — Requiere reparación (no regresa a stock)</option>
+          <option value="PERDIDO">Perdido — Baja definitiva del ejemplar</option>
+        </select>
+      </label>
+      <div id="dev-dano-box" class="hide">
+        <label id="lbl-dev-monto">Penalidad por daño o reposición (S/)
+          <input id="dev-monto" type="number" step="0.50" min="0" placeholder="Ej. 25.00">
+        </label>
+      </div>
+      <label><span id="lbl-dev-obs">Observaciones (opcional)</span>
+        <textarea id="dev-obs" rows="3" maxlength="500" placeholder="Ej. Portada intacta, páginas completas..." style="resize:vertical"></textarea>
+      </label>
+      <div class="m-err" id="err-dev"></div>
+      <div class="m-acc">
+        <button class="btn ok" type="submit">Confirmar devolución</button>
+        <button class="btn sec" type="button" id="cerrar-dev">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="hide" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let USER=null,loginModo='staff',META={},REPS=[],repSel=null,entSel=null,editId=null,urlBlob=null,DATOS=null,VISTA=[],tB=null,tC=null;
+const MAX=200;
+
+async function api(u,o){const r=await fetch(u,o);const t=await r.json().catch(()=>({}));if(!r.ok)throw new Error(t.error||'No se pudo completar la operación');return t}
+const json=(m,b)=>({method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+let tt;function aviso(t,ok){const e=$('#toast');e.textContent=t;e.className=ok?'ok':'err';clearTimeout(tt);tt=setTimeout(()=>e.classList.add('hide'),ok?3200:7000)}
+
+const GRUPOS={'Básico':'Básicos','Específico':'Específicos','Complejo':'Complejos','Control':'Control'};
+const COL={dias_retraso:'días de retraso',dias_deuda:'días de deuda',dias_vencido:'días vencido',anio:'año',anio_publicacion:'año',ejemplares_total:'total',ejemplares_disponibles:'disponibles',en_reserva:'en reserva',vence_retiro:'vence retiro',estado_devolucion:'condición',observaciones_devolucion:'observaciones',monto_dano:'cargo daño',motivo:'motivo'};
+const BADGE={ACTIVO:'ok',INACTIVO:'gris',DEVUELTO:'azul',VENCIDO:'mal',DISPONIBLE:'ok','POCAS UNIDADES':'amb',AGOTADO:'mal',PENDIENTE:'amb',COMPLETADA:'azul',CANCELADA:'gris',EXPIRADA:'mal',S:'ok',N:'mal',PRE:'azul',POS:'mor',ADMIN:'mor',BIBLIOTECARIO:'azul',BUENO:'ok',REGULAR:'amb',DANADO:'mal',PERDIDO:'mal',MORA:'amb',DANO:'mal',MORA_Y_DANO:'mal'};
+function celda(c,v){if(v==null)return '';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo','estado_devolucion','motivo'].includes(c)&&BADGE[s];
+ if(k){const lbl=c==='pagada'?(s==='S'?'Pagada':'Pendiente'):(c==='activo'?(s==='S'?'Sí':'No'):s);return `<span class="bd ${k}">${esc(lbl)}</span>`}
+ return esc(s)}
+
+/* ---------- sesión y navegación ---------- */
+const esStaff=()=>USER&&(USER.rol==='ADMIN'||USER.rol==='BIBLIOTECARIO');
+function actualizarUI(){
+ const st=esStaff(),so=USER&&USER.rol==='SOCIO';
+ $('#nav-socio').classList.toggle('hide',!so);
+ $('#nav-rep').classList.toggle('hide',!st);
+ $('#nav-mant').classList.toggle('hide',!st);
+ $$('.staff-only').forEach(x=>x.classList.toggle('hide',!st));
+ $('#hero-login').classList.toggle('hide',!!USER);
+ if(st)cargarKPIs();
+ if(USER){
+  $('#usr-bar').innerHTML=`<div class="usr-pill"><span>${esc(USER.nombre_completo)}</span><span class="usr-rol">${esc(USER.rol)}</span></div>
+   <button class="btn-hdr" id="btn-clave">Cambiar clave</button>
+   <button class="btn-hdr" id="btn-salir">Salir</button>`;
+  $('#btn-clave').onclick=()=>{$('#err-pass').textContent='';$('#f-pass').reset();$('#mod-pass').classList.remove('hide')};
+  $('#btn-salir').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});USER=null;META={};REPS=[];actualizarUI();ir('inicio');aviso('Sesión cerrada',true)};
+  if(st&&!REPS.length)api('/api/reportes').then(r=>{REPS=r;lista()}).catch(()=>{});
+ }else{
+  $('#usr-bar').innerHTML='<button class="btn-hdr pri" id="btn-abrir-login">Iniciar sesión</button>';
+  $('#btn-abrir-login').onclick=()=>abrirLogin('staff');
+ }
+}
+
+function ir(p){
+ if(p==='socio'&&(!USER||USER.rol!=='SOCIO'))return abrirLogin('socio');
+ if((p==='rep'||p==='mant')&&!esStaff())return abrirLogin('staff');
+ $$('#s-inicio,#s-cat,#s-socio,#s-rep,#s-mant').forEach(s=>s.classList.add('hide'));
+ $('#s-'+p).classList.remove('hide');
+ $$('#nav-main button').forEach(b=>b.classList.toggle('act',b.dataset.t===p));
+ if(p==='inicio'&&esStaff())cargarKPIs();
+ if(p==='cat')cargarCatalogo();
+ if(p==='socio')cargarPortalSocio();
+ if(p==='mant')cargarEntidad();
+ window.scrollTo(0,0);
+}
+$$('#nav-main button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
+$$('[data-t2]').forEach(b=>b.onclick=()=>ir(b.dataset.t2));
+$$('[data-ir]').forEach(b=>b.onclick=async()=>{ir('mant');await cargarEntidad(b.dataset.ir);if(b.dataset.nuevo)$('#m-nuevo').click()});
+
+/* ---------- modal login y clave ---------- */
+function setModoLogin(m){
+ loginModo=m;
+ $('#tab-staff').classList.toggle('act',m==='staff');
+ $('#tab-socio').classList.toggle('act',m==='socio');
+ $('#err-login').textContent='';
+ if(m==='socio'){
+  $('#lbl-usr').firstChild.textContent='Código de alumno';
+  $('#in-usr').placeholder='Ej. 20230001';
+  $('#hint-login').textContent='Si es tu primer ingreso, tu contraseña inicial es tu mismo código de alumno.';
+ }else{
+  $('#lbl-usr').firstChild.textContent='Usuario del personal';
+  $('#in-usr').placeholder='Ej. admin';
+  $('#hint-login').textContent='';
+ }
+}
+function abrirLogin(m='staff'){setModoLogin(m);$('#f-login').reset();$('#mod-login').classList.remove('hide');$('#in-usr').focus()}
+$('#hero-login').onclick=()=>abrirLogin('socio');
+$('#tab-staff').onclick=()=>setModoLogin('staff');
+$('#tab-socio').onclick=()=>setModoLogin('socio');
+$('#cerrar-login').onclick=()=>$('#mod-login').classList.add('hide');
+$('#cerrar-pass').onclick=()=>$('#mod-pass').classList.add('hide');
+
+$('#f-login').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-login').textContent='';
+ try{
+  const r=await api('/api/auth/login',json('POST',{modo:loginModo,usuario:$('#in-usr').value,password:$('#in-pwd').value}));
+  USER=r.usuario;$('#mod-login').classList.add('hide');actualizarUI();
+  aviso('Bienvenido, '+USER.nombre_completo,true);
+  if(USER.rol==='SOCIO')ir('socio');else ir('inicio');
+ }catch(e){$('#err-login').textContent=e.message}
+};
+
+$('#f-pass').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-pass').textContent='';
+ try{
+  await api('/api/auth/password',json('POST',{actual:$('#p-act').value,nueva:$('#p-new').value}));
+  $('#mod-pass').classList.add('hide');aviso('Contraseña actualizada correctamente',true);
+ }catch(e){$('#err-pass').textContent=e.message}
+};
+
+/* ---------- kpis inicio (solo personal) ---------- */
+async function cargarKPIs(){
+ if(!esStaff())return;
+ try{
+  const k=await api('/api/publico/resumen');
+  $('#k-titulos').textContent=k.total_titulos??0;
+  $('#k-disp').textContent=`${k.ejemplares_disponibles??0} / ${k.ejemplares_totales??0}`;
+  $('#k-act').textContent=k.prestamos_activos??0;
+  $('#k-venc').textContent=k.prestamos_vencidos??0;
+  $('#k-res').textContent=k.reservas_activas??0;
+  $('#k-soc').textContent=k.socios_activos??0;
+ }catch(_){}
+}
+
+/* ---------- catálogo público ---------- */
+async function cargarCatalogo(){
+ $('#c-tabla').innerHTML='<tr><td>Cargando catálogo...</td></tr>';
+ try{
+  const q=$('#c-bus').value.trim();
+  const d=await api('/api/publico/catalogo'+(q?'?q='+encodeURIComponent(q):''));
+  const filas=d.filas||[];
+  $('#c-count').textContent=`${filas.length} título(s) encontrado(s)`;
+  const cols=['isbn','titulo','autor','editorial','categoria','anio_publicacion','ejemplares_disponibles','ejemplares_total','en_reserva','disponibilidad'];
+  let h='<tr>'+cols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  filas.forEach(f=>{
+   const libres=Number(f.ejemplares_disponibles||0)-Number(f.en_reserva||0);
+   let acc;
+   if(USER&&USER.rol==='SOCIO'){
+    acc=`<button class="btn mini ${libres>0?'ok':'warn'}" data-res="${f.id_libro}">Reservar ejemplar</button>`;
+   }else if(!USER){
+    acc=`<button class="btn mini sec" data-logres="1">Reservar (ingresar)</button>`;
+   }else{
+    acc=libres>0?'<span style="color:var(--verde);font-size:12.5px;font-weight:600">Disponible en sala</span>':'<span style="color:var(--suave);font-size:12px">Sin stock libre</span>';
+   }
+   h+='<tr>'+cols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td>${acc}</td></tr>`;
+  });
+  if(!filas.length)h+=`<tr><td colspan="${cols.length+1}"><div class="vacio"><b>Sin resultados</b>No se encontraron libros para la búsqueda.</div></td></tr>`;
+  $('#c-tabla').innerHTML=h;
+  $('#c-tabla').onclick=async ev=>{
+   const b=ev.target.closest('button');if(!b)return;
+   if(b.dataset.logres)return abrirLogin('socio');
+   if(b.dataset.res){
+    try{await api('/api/socio/reservar',json('POST',{id_libro:Number(b.dataset.res)}));aviso('Reserva registrada. Queda pendiente de aprobación en biblioteca.',true);cargarCatalogo()}
+    catch(e){aviso(e.message,false)}
+   }
+  };
+ }catch(e){$('#c-tabla').innerHTML='';aviso(e.message,false)}
+}
+$('#c-bus').oninput=()=>{clearTimeout(tC);tC=setTimeout(cargarCatalogo,280)};
+
+/* ---------- portal del socio ---------- */
+async function cargarPortalSocio(){
+ if(!USER||USER.rol!=='SOCIO')return;
+ $('#sp-perfil').innerHTML=`<div><b>${esc(USER.nombre_completo)}</b> · Código: <b>${esc(USER.codigo_alumno)}</b> · Programa: ${esc(USER.programa||'General')} (${esc(USER.tipo||'PRE')})</div>`;
+ try{
+  const d=await api('/api/socio/resumen');
+  // Préstamos
+  const pr=d.prestamos.filas||[];
+  const pCols=['libro','autor','fecha_prestamo','fecha_vencimiento','fecha_devolucion','renovaciones','estado'];
+  let hp='<tr>'+pCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  pr.forEach(f=>{
+   const puedeRenovar=f.estado==='ACTIVO'&&Number(f.renovaciones)===0;
+   const btn=puedeRenovar?`<button class="btn mini ok" data-ren="${f.id_prestamo}">Renovar (+7 d)</button>`:'<span style="color:var(--suave);font-size:12px">-</span>';
+   hp+='<tr>'+pCols.map(c=>`<td>${c==='renovaciones'?`${f.renovaciones}/1`:celda(c,f[c])}</td>`).join('')+`<td>${btn}</td></tr>`;
+  });
+  if(!pr.length)hp+=`<tr><td colspan="${pCols.length+1}"><div class="vacio">No tienes préstamos registrados.</div></td></tr>`;
+  $('#sp-prestamos').innerHTML=hp;
+  $('#sp-prestamos').onclick=async ev=>{
+   const b=ev.target.closest('[data-ren]');if(!b)return;
+   try{await api(`/api/socio/prestamos/${b.dataset.ren}/renovar`,{method:'POST'});aviso('Préstamo renovado por 7 días adicionales',true);cargarPortalSocio()}
+   catch(e){aviso(e.message,false)}
+  };
+
+  // Reservas
+  const rs=d.reservas.filas||[];
+  const rCols=['libro','autor','fecha_reserva','vence_retiro','estado'];
+  let hr='<tr>'+rCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  rs.forEach(f=>{
+   const activa=f.estado==='PENDIENTE'||f.estado==='DISPONIBLE';
+   const btn=activa?`<button class="btn mini pel" data-can="${f.id_reserva}">Cancelar</button>`:'<span style="color:var(--suave);font-size:12px">-</span>';
+   hr+='<tr>'+rCols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td>${btn}</td></tr>`;
+  });
+  if(!rs.length)hr+=`<tr><td colspan="${rCols.length+1}"><div class="vacio">No tienes reservas registradas. Puedes reservar libros desde el Catálogo.</div></td></tr>`;
+  $('#sp-reservas').innerHTML=hr;
+  $('#sp-reservas').onclick=async ev=>{
+   const b=ev.target.closest('[data-can]');if(!b)return;
+   if(!confirm('¿Cancelar esta reserva?'))return;
+   try{await api(`/api/socio/reservas/${b.dataset.can}/cancelar`,{method:'POST'});aviso('Reserva cancelada',true);cargarPortalSocio()}
+   catch(e){aviso(e.message,false)}
+  };
+
+  // Multas
+  const mu=d.multas.filas||[];
+  const deuda=mu.filter(m=>m.pagada==='N').reduce((s,m)=>s+Number(m.monto||0),0);
+  $('#sp-deuda').className='bd '+(deuda>0?'mal':'ok');
+  $('#sp-deuda').textContent=deuda>0?`Deuda pendiente: S/ ${deuda.toFixed(2)}`:'Sin multas pendientes';
+  const mCols=['libro','dias_retraso','monto','fecha_multa','pagada','fecha_pago'];
+  let hm='<tr>'+mCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'</tr>';
+  mu.forEach(f=>{hm+='<tr>'+mCols.map(c=>`<td>${c==='monto'?'S/ '+Number(f[c]).toFixed(2):celda(c,f[c])}</td>`).join('')+'</tr>'});
+  if(!mu.length)hm+=`<tr><td colspan="${mCols.length}"><div class="vacio">No tienes historial de multas.</div></td></tr>`;
+  $('#sp-multas').innerHTML=hm;
+ }catch(e){aviso(e.message,false)}
+}
+
+/* ---------- reportes ---------- */
+function lista(){const q=norm($('#r-bus').value);let h='';
+ Object.keys(GRUPOS).forEach(g=>{const rs=REPS.filter(r=>r.tipo===g&&norm(r.id+' '+r.titulo+' '+r.descripcion).includes(q));if(!rs.length)return;
+  h+=`<h3>${GRUPOS[g]} (${rs.length})</h3>`+rs.map(r=>`<div class="it${repSel&&repSel.id===r.id?' sel':''}" data-id="${r.id}">${esc(r.titulo)}</div>`).join('')});
+ $('#lista-i').innerHTML=h||'<div class="vacio">Sin resultados.</div>';
+ $$('#lista-i .it').forEach(d=>d.onclick=()=>elegir(REPS.find(r=>r.id===d.dataset.id)))}
+$('#r-bus').oninput=lista;
+function elegir(r){repSel=r;lista();$('#r-vacio').classList.add('hide');$('#r-det').classList.remove('hide');
+ $('#r-tit').textContent=r.titulo;$('#r-desc').textContent=r.descripcion;$('#r-msg').textContent='';
+ $('#r-params').innerHTML=r.params.map(p=>{const hint=/\(([^)]*)\)/.exec(p.label);return `<label>${esc(p.label.split('(')[0].trim())}${p.required?' *':''}<input id="p-${p.name}" type="${p.type==='number'?'number':'text'}" ${p.required?'required':''}><small>${p.required?'Obligatorio':'Opcional'}${hint?' · '+esc(hint[1]):''}</small></label>`}).join('');
+ $$('#r-params input').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')ver()});
+ if(!r.params.some(p=>p.required))ver();else $('#visor').removeAttribute('src')}
+function url(x){const q=new URLSearchParams();repSel.params.forEach(p=>{const v=$('#p-'+p.name).value.trim();if(v!=='')q.set(p.name,v)});if(x)q.set(x,'1');const s=q.toString();return `/api/reportes/${repSel.id}/pdf`+(s?'?'+s:'')}
+async function ver(){if(!repSel)return;$('#r-msg').style.color='var(--suave)';$('#r-msg').textContent='Generando reporte...';
+ try{const r=await fetch(url());if(!r.ok){const t=await r.json().catch(()=>({}));throw new Error(t.error||'No se pudo generar el reporte')}
+  const b=await r.blob();if(urlBlob)URL.revokeObjectURL(urlBlob);urlBlob=URL.createObjectURL(b);$('#visor').src=urlBlob;$('#r-msg').textContent=''}
+ catch(e){$('#r-msg').style.color='var(--rojo)';$('#r-msg').textContent=e.message}}
+$('#r-ver').onclick=ver;$('#r-dl').onclick=()=>{if(repSel)location=url('download')};
+
+/* ---------- gestión de datos ---------- */
+async function opciones(c){if(c.ref){const d=await api('/api/'+c.ref.ent);return d.filas.map(f=>({v:f[c.ref.id],t:c.ref.label.map(k=>f[k]).join(' ')}))}return(c.opciones||[]).map(o=>({v:o,t:o}))}
+function combo(c,opts,fila){const w=document.createElement('div');w.style.position='relative';
+ const t=document.createElement('input');t.placeholder='Buscar...';t.autocomplete='off';
+ const h=document.createElement('input');h.type='hidden';h.name=c.name;const l=document.createElement('div');l.className='combo hide';
+ const P=opts.map(o=>({...o,n:norm(o.t)}));const pre=fila&&fila[c.name]!=null?opts.find(o=>String(o.v)===String(fila[c.name])):null;if(pre){h.value=pre.v;t.value=pre.t}
+ function mostrar(){const ts=norm(t.value).split(/\s+/).filter(Boolean);const r=P.filter(o=>ts.every(x=>o.n.includes(x))).slice(0,50);l.innerHTML='';
+  r.forEach(o=>{const d=document.createElement('div');d.textContent=o.t;d.onmousedown=e=>{e.preventDefault();h.value=o.v;t.value=o.t;l.classList.add('hide')};l.appendChild(d)});
+  if(!r.length)l.innerHTML='<div class="nv">Sin coincidencias</div>';l.classList.remove('hide')}
+ t.oninput=()=>{h.value='';mostrar()};t.onfocus=mostrar;t.onblur=()=>{l.classList.add('hide');if(!h.value)t.value=''};
+ t.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const p=l.querySelector('div:not(.nv)');if(p)p.dispatchEvent(new MouseEvent('mousedown'))}};
+ w.append(t,h,l);return w}
+
+async function formulario(fila){const e=META[entSel],f=$('#m-form');f.innerHTML=`<h3>${editId===null?'Nuevo registro':'Editar registro'} - ${esc(e.titulo)}</h3>`;
+ for(const c of e.campos){const l=document.createElement('label');const req=c.required||(editId===null&&c.reqCreate);l.innerHTML=esc(c.label)+(req?' *':'');let i;
+  if(c.ref)i=combo(c,await opciones(c),fila);
+  else if(c.opciones){i=document.createElement('select');if(!req)i.add(new Option('(sin elegir)',''));(await opciones(c)).forEach(o=>i.add(new Option(o.t,o.v)));i.name=c.name;if(fila&&fila[c.name]!=null)i.value=fila[c.name]}
+  else{i=document.createElement('input');i.type=c.ui==='date'?'date':(c.ui==='password'?'password':(c.type==='number'?'number':'text'));i.name=c.name;if(!c.hash&&fila&&fila[c.name]!=null)i.value=fila[c.name]}
+  l.appendChild(i);f.appendChild(l)}
+ const a=document.createElement('div');a.className='fa';a.innerHTML='<button class="btn" type="submit">Guardar</button><button class="btn sec" type="button" id="m-x">Cancelar</button>';f.appendChild(a);
+ $('#m-x').onclick=()=>f.classList.add('hide');f.classList.remove('hide');f.scrollIntoView({behavior:'smooth',block:'nearest'})}
+$('#m-form').onsubmit=async ev=>{ev.preventDefault();const b={};new FormData(ev.target).forEach((v,k)=>b[k]=v);
+ try{if(editId===null)await api('/api/'+entSel,json('POST',b));else await api(`/api/${entSel}/${editId}`,json('PUT',b));
+  aviso('Guardado correctamente',true);$('#m-form').classList.add('hide');editId=null;cargarTabla()}catch(e){aviso(e.message,false)}};
+$('#m-nuevo').onclick=()=>{editId=null;formulario(null)};
+$('#m-bus').oninput=()=>{if(META[entSel]&&META[entSel].buscar){clearTimeout(tB);tB=setTimeout(cargarTabla,300)}else pintar()};
+
+async function cargarEntidad(k){
+ if(!Object.keys(META).length){META=await api('/api/meta');$('#chips').innerHTML=Object.entries(META).map(([k,v])=>`<button class="chip" data-k="${k}">${esc(v.titulo)}</button>`).join('');
+  $$('.chip').forEach(c=>c.onclick=()=>cargarEntidad(c.dataset.k));entSel=Object.keys(META)[0]}
+ if(k){entSel=k;$('#m-bus').value='';$('#m-form').classList.add('hide')}
+ $$('.chip').forEach(c=>c.classList.toggle('act',c.dataset.k===entSel));
+ $('#m-nuevo').classList.toggle('hide',!META[entSel].puedeCrear);$('#m-nuevo').textContent='+ Nuevo '+(entSel==='prestamos'?'préstamo':(entSel==='reservas'?'reserva':'registro'));
+ await cargarTabla()}
+async function cargarTabla(){const e=META[entSel];$('#m-tabla').innerHTML='<tr><td>Cargando...</td></tr>';
+ try{const q=$('#m-bus').value.trim();DATOS=await api('/api/'+entSel+(e.buscar&&q?'?q='+encodeURIComponent(q):''));pintar()}catch(er){$('#m-tabla').innerHTML='';aviso(er.message,false)}}
+function pintar(){const e=META[entSel],t=$('#m-tabla'),cols=DATOS.columnas.filter(c=>!(e.ocultarCols||[]).includes(c));
+ const ts=e.buscar?[]:norm($('#m-bus').value).split(/\s+/).filter(Boolean);
+ const fl=ts.length?DATOS.filas.filter(f=>{const s=cols.map(c=>norm(f[c])).join(' ');return ts.every(x=>s.includes(x))}):DATOS.filas;
+ VISTA=fl.slice(0,MAX);
+ $('#m-count').textContent=fl.length>MAX?`Mostrando ${MAX} de ${fl.length} registros`:`${fl.length} registro(s)`+(e.buscar&&fl.length>=300?' (límite: 300)':'');
+ let h='<tr>'+cols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acciones</th></tr>';
+ VISTA.forEach((f,i)=>{h+='<tr>'+cols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td data-i="${i}">`;
+  let botones='';
+  if(e.puedeEditar)botones+='<button class="btn mini sec" data-a="edit" title="Editar">Editar</button>';
+  e.acciones.forEach(a=>{
+    if(a.clave==='renovar'&&!(f.estado==='ACTIVO'&&Number(f.renovaciones)===0))return;
+    if(a.clave==='devolver'&&f.estado==='DEVUELTO')return;
+    if(a.clave==='pagar'&&f.pagada!=='N')return;
+    if(a.clave==='aceptar'&&!(f.estado==='PENDIENTE'||f.estado==='DISPONIBLE'))return;
+    if(a.clave==='cancelar'&&!(f.estado==='PENDIENTE'||f.estado==='DISPONIBLE'))return;
+    const cls=a.clave==='cancelar'?'pel':(a.clave==='renovar'?'sec':'ok');
+    botones+=`<button class="btn mini ${cls}" data-a="${a.clave}" title="${esc(a.etiqueta)}">${esc(a.etiqueta)}</button>`;
+  });
+  if(e.puedeEliminar&&!(entSel==='multas'&&f.pagada==='S'))botones+='<button class="btn mini pel" data-a="del" title="Eliminar">Eliminar</button>';
+  h+=(botones||'<span style="color:var(--suave);font-size:12px">Sin acciones</span>')+'</td></tr>'});
+ if(!VISTA.length)h+=`<tr><td colspan="${cols.length+1}"><div class="vacio"><b>Sin registros</b>${$('#m-bus').value?'No se encontraron coincidencias para la búsqueda.':'No hay datos registrados.'}</div></td></tr>`;
+ t.innerHTML=h;
+ t.onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;const fila=VISTA[b.parentElement.dataset.i],id=fila[e.id];
+  try{if(b.dataset.a==='edit'){editId=id;await formulario(fila);return}
+   if(b.dataset.a==='devolver'){abrirModalDevolucion(fila);return}
+   if(b.dataset.a==='del'){if(!confirm('¿Confirmar eliminación del registro?'))return;await api(`/api/${entSel}/${id}`,{method:'DELETE'});aviso('Registro eliminado',true)}
+   else{
+    if(b.dataset.a==='cancelar'&&!confirm('¿Cancelar esta reserva?'))return;
+    const et=(e.acciones.find(a=>a.clave===b.dataset.a)||{}).etiqueta;
+    await api(`/api/${entSel}/${id}/${b.dataset.a}`,{method:'POST'});
+    const msgs={Devolver:'Devolución registrada',Renovar:'Préstamo renovado (+7 días)',Cobrar:'Multa cobrada',Cancelar:'Reserva cancelada','Aceptar préstamo':'Préstamo registrado a partir de la reserva'};
+    aviso(msgs[et]||'Operación completada',true);
+   }
+   cargarTabla()}catch(er){aviso(er.message,false)}}}
+
+/* ---------- modal devolución e inspección ---------- */
+let devPrestamoId=null;
+function actualizarCamposDevolucion(){
+ const est=$('#dev-estado').value;
+ const critico=est==='DANADO'||est==='PERDIDO';
+ $('#dev-dano-box').classList.toggle('hide',!critico);
+ $('#dev-monto').required=est==='PERDIDO';
+ if(!critico)$('#dev-monto').value='';
+ $('#lbl-dev-monto').firstChild.textContent=est==='PERDIDO'?'Costo de reposición del libro (S/) *':'Penalidad por reparación / daño (S/)';
+ $('#lbl-dev-obs').textContent=critico?'Observaciones detalladas del daño o pérdida *':'Observaciones (opcional)';
+ $('#dev-obs').required=critico;
+}
+function abrirModalDevolucion(fila){
+ devPrestamoId=fila.id_prestamo;
+ $('#dev-info').innerHTML=`<b>${esc(fila.libro)}</b><br>Socio: ${esc(fila.socio)} · Vencimiento: <b>${esc(fila.fecha_vencimiento)}</b>`;
+ const hoy=new Date().toLocaleDateString('en-CA');
+ const vencido=fila.fecha_vencimiento&&fila.fecha_vencimiento<hoy;
+ $('#dev-alerta-mora').classList.toggle('hide',!vencido);
+ if(vencido)$('#dev-alerta-mora').textContent='Préstamo vencido: se calculará automáticamente la multa por días de atraso.';
+ $('#f-devolver').reset();
+ $('#err-dev').textContent='';
+ actualizarCamposDevolucion();
+ $('#mod-devolver').classList.remove('hide');
+}
+$('#dev-estado').onchange=actualizarCamposDevolucion;
+$('#cerrar-dev').onclick=()=>$('#mod-devolver').classList.add('hide');
+$('#f-devolver').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-dev').textContent='';
+ try{
+  await api(`/api/prestamos/${devPrestamoId}/devolver`,json('POST',{
+   estado_devolucion:$('#dev-estado').value,
+   observaciones:$('#dev-obs').value.trim(),
+   monto_dano:$('#dev-monto').value===''?0:Number($('#dev-monto').value)
+  }));
+  $('#mod-devolver').classList.add('hide');
+  aviso('Devolución e inspección registradas correctamente',true);
+  cargarTabla();
+ }catch(er){$('#err-dev').textContent=er.message}
+};
+
+api('/api/sesion').then(s=>{USER=s.usuario;actualizarUI()}).catch(()=>{});
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteca - Sistema de gestión</title>
+<style>
+:root{--pino:#1e4f7a;--pino2:#153b5c;--laton:#197f98;--fondo:#eef3f8;--tarjeta:#fff;--linea:#d3dde8;--texto:#1b2733;--suave:#566779;--rojo:#b83a4b;--verde:#1f8a70;--azul:#245a9e}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,Segoe UI,Arial,sans-serif;color:var(--texto);background:var(--fondo)}
+h1,h2,h3{font-family:Georgia,'Times New Roman',serif;margin:0}
+header{background:var(--pino);color:#fff;display:flex;align-items:center;gap:24px;padding:0 24px;border-bottom:4px solid var(--laton);flex-wrap:wrap}
+.marca{display:flex;align-items:center;gap:10px;padding:12px 0}.marca b{font:600 21px Georgia,serif}.marca span{font-size:26px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#cfe0f0;padding:16px 14px 12px;font:600 15px system-ui;cursor:pointer;border-bottom:3px solid transparent}
+nav button:hover{color:#fff}nav button.act{color:#fff;border-bottom-color:var(--laton)}
+.usr-bar{margin-left:auto;display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px}
+.usr-pill{background:rgba(255,255,255,.14);padding:4px 11px;border-radius:16px;display:flex;align-items:center;gap:6px}
+.usr-rol{background:var(--laton);color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700}
+.btn-hdr{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);padding:6px 12px;border-radius:6px;font:600 13px system-ui;cursor:pointer}
+.btn-hdr:hover{background:rgba(255,255,255,.24)}
+.btn-hdr.pri{background:var(--laton);border-color:var(--laton)}
+main{max-width:1280px;margin:0 auto;padding:22px 24px 60px}
+.hide{display:none!important}
+.card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:18px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--laton);outline-offset:1px}
+input,select,textarea{padding:9px 11px;border:1px solid #b3c3d3;border-radius:6px;font:inherit;background:#fff;color:var(--texto);width:100%}
+.btn{background:var(--pino);color:#fff;border:0;padding:9px 16px;border-radius:6px;font:600 14px system-ui;cursor:pointer}
+.btn:hover{background:var(--pino2)}.btn.sec{background:#fff;color:var(--pino);border:1px solid var(--pino)}.btn.sec:hover{background:#e2edf8}
+.btn.mini{padding:4px 10px;font-size:12px;margin-right:4px}.btn.pel{background:#fff;color:var(--rojo);border:1px solid var(--rojo)}.btn.pel:hover{background:#fbe9ec}
+.btn.ok{background:var(--verde)}.btn.warn{background:#b9770e}
+/* inicio y kpis */
+.hero{background:var(--pino);color:#fff;border-radius:12px;padding:26px 32px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.hero h1{font-size:28px;margin-bottom:6px}.hero p{margin:0;max-width:65ch;color:#d6e6f5;font-size:15.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--tarjeta);border:1px solid var(--linea);border-left:4px solid var(--laton);border-radius:10px;padding:14px 16px}
+.kpi small{display:block;color:var(--suave);font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+.kpi b{display:block;font:700 24px Georgia,serif;color:var(--pino);margin-top:2px}
+.kpi.alerta{border-left-color:var(--rojo)}.kpi.alerta b{color:var(--rojo)}
+.pasos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0;counter-reset:p}
+.paso{counter-increment:p;position:relative;padding-top:30px}
+.paso:before{content:counter(p);position:absolute;top:-12px;left:16px;background:var(--laton);color:#fff;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 15px Georgia}
+.paso h3{font-size:17px;margin-bottom:4px}.paso p{margin:0 0 12px;color:var(--suave);font-size:14px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:850px){.dos{grid-template-columns:1fr}}
+.card h2{font-size:20px;margin-bottom:8px}.card ul{margin:6px 0 0;padding-left:20px}.card li{margin:4px 0}
+/* reportes */
+.rep{display:grid;grid-template-columns:340px 1fr;gap:18px}@media(max-width:950px){.rep{grid-template-columns:1fr}}
+.lista{padding:0;max-height:80vh;overflow:auto}.lista .bus{padding:12px;position:sticky;top:0;background:#fff;border-bottom:1px solid var(--linea)}
+.lista h3{padding:12px 14px 4px;font-size:15px;color:var(--pino);border-top:1px solid #edf2f7}
+.lista h3:first-child{border-top:0}
+.it{padding:8px 14px;cursor:pointer;border-left:4px solid transparent;font-size:14px}.it:hover{background:#eaf2fa}.it.sel{background:#dbeaf7;border-left-color:var(--laton);font-weight:600}
+.que{background:#f1f6fb;border-left:4px solid var(--laton);padding:10px 14px;border-radius:0 6px 6px 0;margin:10px 0;color:#2b3b4b}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}.params label{font-size:13px;font-weight:600}.params small{display:block;font-weight:400;color:var(--suave)}
+.acc{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+iframe{width:100%;height:68vh;border:1px solid var(--linea);border-radius:8px;background:#fafafa}
+.vacio{padding:46px 20px;text-align:center;color:var(--suave)}.vacio b{display:block;font:600 18px Georgia;color:var(--texto);margin-bottom:4px}
+/* mantenimiento y tablas */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{background:#fff;border:1px solid var(--linea);border-radius:20px;padding:7px 15px;cursor:pointer;font:600 14px system-ui;color:var(--texto)}
+.chip:hover{border-color:var(--pino)}.chip.act{background:var(--pino);color:#fff;border-color:var(--pino)}
+.barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.barra .bus{flex:1;min-width:260px;max-width:460px}#m-count,#c-count{color:var(--suave);font-size:13px}
+form.crud{background:#fff;border:2px solid var(--laton);border-radius:10px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+form.crud h3{grid-column:1/-1;font-size:18px}form.crud label{font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:4px}form.crud label small{font-weight:400;color:var(--suave)}
+form.crud .fa{grid-column:1/-1;display:flex;gap:8px}
+.tabla{overflow:auto;max-height:66vh;background:#fff;border:1px solid var(--linea);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th{position:sticky;top:0;background:var(--pino);color:#fff;text-align:left;padding:9px 10px;white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid #e4ebf2;white-space:nowrap}tr:nth-child(even) td{background:#f4f8fc}tr:hover td{background:#e3eef8}
+.bd{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}.bd.ok{background:#d9f2ee;color:#126b59}.bd.mal{background:#fbe3e7;color:#9b2536}.bd.gris{background:#e6ebf1;color:#4a5a6b}.bd.azul{background:#e1ecf9;color:#1d4a82}.bd.mor{background:#efe6f8;color:#5b2d86}.bd.amb{background:#fef3c7;color:#92400e}
+.combo{position:absolute;z-index:20;top:100%;left:0;right:0;background:#fff;border:1px solid #b3c3d3;border-radius:6px;max-height:230px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.combo div{padding:7px 10px;cursor:pointer;font-size:13.5px;font-weight:400}.combo div:hover{background:#dcebf7}.combo .nv{color:var(--suave);cursor:default}
+/* portal socio */
+.sec-sp{margin-bottom:20px}.sec-sp h2{font-size:19px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* modales */
+.modal-bg{position:fixed;inset:0;background:rgba(15,29,44,.58);display:grid;place-items:center;padding:16px;z-index:60}
+.modal{background:#fff;border-radius:12px;max-width:420px;width:100%;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,.3);border-top:4px solid var(--laton)}
+.modal h2{font-size:21px;margin-bottom:4px}.modal p{margin:0 0 14px;color:var(--suave);font-size:14px}
+.tabs-m{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--fondo);padding:4px;border-radius:8px;margin-bottom:14px}
+.tabs-m button{border:0;background:transparent;padding:8px;border-radius:6px;font:600 13.5px system-ui;cursor:pointer;color:var(--suave)}
+.tabs-m button.act{background:#fff;color:var(--pino);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.modal label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}.modal input,.modal select,.modal textarea{margin-top:4px}
+.modal .m-acc{display:flex;gap:8px;margin-top:14px}.modal .m-acc .btn{flex:1}
+.m-err{color:var(--rojo);font-size:13px;min-height:18px;margin-top:6px}
+#toast{position:fixed;right:20px;bottom:20px;max-width:380px;padding:12px 16px;border-radius:8px;color:#fff;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:70}
+#toast.ok{background:var(--verde)}#toast.err{background:var(--rojo)}
+@media(prefers-reduced-motion:no-preference){#toast{animation:sube .25s}@keyframes sube{from{transform:translateY(12px);opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca"><span>📚</span><b>Biblioteca</b></div>
+  <nav id="nav-main">
+    <button data-t="inicio" class="act">Inicio</button>
+    <button data-t="cat">Catálogo</button>
+    <button data-t="socio" class="hide" id="nav-socio">Mi Portal</button>
+    <button data-t="rep" class="hide" id="nav-rep">Reportes</button>
+    <button data-t="mant" class="hide" id="nav-mant">Gestión de datos</button>
+  </nav>
+  <div class="usr-bar" id="usr-bar">
+    <button class="btn-hdr pri" id="btn-abrir-login">Iniciar sesión</button>
+  </div>
+</header>
+<main>
+<!-- ===================== INICIO ===================== -->
+<section id="s-inicio">
+  <div class="hero">
+    <div>
+      <h1>Sistema de Gestión Bibliotecaria</h1>
+      <p>Consulta pública del catálogo en tiempo real, reservas en línea para estudiantes y administración integral de préstamos, multas y reportes PDF.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" style="background:var(--laton)" data-t2="cat">Explorar catálogo</button>
+      <button class="btn-hdr" id="hero-login">Acceso socios / personal</button>
+    </div>
+  </div>
+
+  <div class="kpis staff-only hide" id="kpi-grid">
+    <div class="kpi"><small>Títulos registrados</small><b id="k-titulos">-</b></div>
+    <div class="kpi"><small>Ejemplares disponibles</small><b id="k-disp">-</b></div>
+    <div class="kpi"><small>Préstamos activos</small><b id="k-act">-</b></div>
+    <div class="kpi alerta"><small>Préstamos vencidos</small><b id="k-venc">-</b></div>
+    <div class="kpi"><small>Reservas en curso</small><b id="k-res">-</b></div>
+    <div class="kpi"><small>Socios activos</small><b id="k-soc">-</b></div>
+  </div>
+
+  <div class="pasos staff-only hide">
+    <div class="card paso"><h3>Catálogo y socios</h3><p>Consulta de libros disponibles, autores y lectores registrados.</p><button class="btn sec" data-ir="libros">Ver libros</button></div>
+    <div class="card paso"><h3>Préstamos y renovaciones</h3><p>Asignación de ejemplares (14 días) y extensión de plazo.</p><button class="btn" data-ir="prestamos" data-nuevo="1">Nuevo préstamo</button></div>
+    <div class="card paso"><h3>Reservas en espera</h3><p>Revisión de solicitudes de alumnos y aprobación como préstamo.</p><button class="btn sec" data-ir="reservas">Ver reservas</button></div>
+    <div class="card paso"><h3>Multas y cobros</h3><p>Control de sanciones pendientes y registro de pagos.</p><button class="btn sec" data-ir="multas">Ver multas</button></div>
+  </div>
+
+  <div class="dos">
+    <div class="card"><h2>Políticas de préstamo, reservas y sanciones</h2><ul>
+      <li>Máximo <b>3 préstamos activos</b> simultáneos por socio (sin duplicar el mismo título).</li>
+      <li>Renovación única de <b>+7 días</b> si el préstamo está vigente y sin lista de espera.</li>
+      <li>Los socios activos pueden <b>reservar</b> títulos del catálogo para su aprobación en mostrador.</li>
+      <li>Tarifa por mora: <b>S/ 1.00/día</b> (Pregrado - PRE) y <b>S/ 1.50/día</b> (Posgrado - POS), con tope de <b>S/ 50.00</b>.</li></ul></div>
+    <div class="card"><h2>Accesos del sistema</h2><ul>
+      <li><b>Catálogo abierto:</b> cualquier visitante puede buscar títulos y verificar stock disponible.</li>
+      <li><b>Portal del Socio:</b> los estudiantes ingresan con su código de alumno para renovar préstamos, reservar libros y revisar multas.</li>
+      <li><b>Panel del Bibliotecario:</b> circulación, aprobación de reservas, mantenimiento y 35 reportes analíticos en PDF con auditoría por operador.</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== CATÁLOGO PÚBLICO ===================== -->
+<section id="s-cat" class="hide">
+  <div class="barra">
+    <input id="c-bus" class="bus" type="search" placeholder="Buscar por título, autor, ISBN, categoría o editorial..." autocomplete="off">
+    <span id="c-count"></span>
+  </div>
+  <div class="tabla"><table id="c-tabla"></table></div>
+</section>
+
+<!-- ===================== PORTAL DEL SOCIO ===================== -->
+<section id="s-socio" class="hide">
+  <div class="card sec-sp" id="sp-perfil" style="background:#f5f9fd"></div>
+  <div class="card sec-sp">
+    <h2>Mis préstamos <small style="font:400 13px system-ui;color:var(--suave)">Puedes renovar 1 vez (+7 días) antes del vencimiento si no hay reservas en espera</small></h2>
+    <div class="tabla"><table id="sp-prestamos"></table></div>
+  </div>
+  <div class="card sec-sp">
+    <h2>Mis reservas <small style="font:400 13px system-ui;color:var(--suave)">Estado de tus solicitudes de reserva</small></h2>
+    <div class="tabla"><table id="sp-reservas"></table></div>
+  </div>
+  <div class="card sec-sp">
+    <h2>Mis multas <span id="sp-deuda" class="bd gris"></span></h2>
+    <div class="tabla"><table id="sp-multas"></table></div>
+  </div>
+</section>
+
+<!-- ===================== REPORTES ===================== -->
+<section id="s-rep" class="rep hide">
+  <div class="card lista" id="lista"><div class="bus"><input id="r-bus" type="search" placeholder="Buscar reporte..." autocomplete="off"></div><div id="lista-i"></div></div>
+  <div class="card" id="visor-c">
+    <div id="r-vacio" class="vacio"><b>Selecciona un reporte</b>El documento PDF se generará en esta vista.</div>
+    <div id="r-det" class="hide">
+      <h2 id="r-tit"></h2>
+      <div class="que" id="r-desc"></div>
+      <div class="params" id="r-params"></div>
+      <div class="acc"><button class="btn" id="r-ver">Actualizar reporte</button><button class="btn sec" id="r-dl">Descargar PDF</button></div>
+      <div id="r-msg" style="min-height:22px;color:var(--rojo)"></div>
+      <iframe id="visor" title="Vista del reporte en PDF"></iframe>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== GESTIÓN ===================== -->
+<section id="s-mant" class="hide">
+  <div class="chips" id="chips"></div>
+  <div class="barra">
+    <input id="m-bus" class="bus" type="search" placeholder="Buscar por nombre, código, título..." autocomplete="off">
+    <button class="btn" id="m-nuevo">+ Nuevo</button><span id="m-count"></span>
+  </div>
+  <form id="m-form" class="crud hide"></form>
+  <div class="tabla"><table id="m-tabla"></table></div>
+</section>
+</main>
+
+<!-- ===================== MODAL LOGIN ===================== -->
+<div id="mod-login" class="modal-bg hide">
+  <div class="modal">
+    <h2>Iniciar sesión</h2>
+    <p id="login-sub">Ingresa con tu cuenta de personal o código de alumno.</p>
+    <div class="tabs-m">
+      <button type="button" id="tab-staff" class="act">Personal</button>
+      <button type="button" id="tab-socio">Estudiante / Socio</button>
+    </div>
+    <form id="f-login">
+      <label id="lbl-usr">Usuario<input id="in-usr" required autocomplete="username" placeholder="Ej. admin"></label>
+      <label>Contraseña<input id="in-pwd" type="password" required autocomplete="current-password"></label>
+      <small id="hint-login" style="color:var(--suave);display:block;margin-top:-4px"></small>
+      <div class="m-err" id="err-login"></div>
+      <div class="m-acc">
+        <button class="btn" type="submit">Entrar</button>
+        <button class="btn sec" type="button" id="cerrar-login">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL CAMBIAR CONTRASEÑA ===================== -->
+<div id="mod-pass" class="modal-bg hide">
+  <div class="modal">
+    <h2>Cambiar contraseña</h2>
+    <p>Actualiza tu clave personal de acceso al sistema.</p>
+    <form id="f-pass">
+      <label>Contraseña actual<input id="p-act" type="password" required></label>
+      <label>Nueva contraseña (mínimo 4 caracteres)<input id="p-new" type="password" minlength="4" required></label>
+      <div class="m-err" id="err-pass"></div>
+      <div class="m-acc">
+        <button class="btn" type="submit">Actualizar clave</button>
+        <button class="btn sec" type="button" id="cerrar-pass">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL DEVOLUCIÓN E INSPECCIÓN ===================== -->
+<div id="mod-devolver" class="modal-bg hide">
+  <div class="modal" style="max-width:480px">
+    <h2>Registrar devolución e inspección</h2>
+    <p id="dev-info"></p>
+    <div id="dev-alerta-mora" class="hide" style="background:#fbe3e7;color:#9b2536;padding:8px 12px;border-radius:6px;font-size:13px;font-weight:600;margin-bottom:12px"></div>
+    <form id="f-devolver">
+      <label>Estado físico del ejemplar *
+        <select id="dev-estado" required>
+          <option value="BUENO">Bueno — Sin daños (regresa a estantería)</option>
+          <option value="REGULAR">Regular — Desgaste leve (regresa a estantería)</option>
+          <option value="DANADO">Dañado — Requiere reparación (no regresa a stock)</option>
+          <option value="PERDIDO">Perdido — Baja definitiva del ejemplar</option>
+        </select>
+      </label>
+      <div id="dev-dano-box" class="hide">
+        <label id="lbl-dev-monto">Penalidad por daño o reposición (S/)
+          <input id="dev-monto" type="number" step="0.50" min="0" placeholder="Ej. 25.00">
+        </label>
+      </div>
+      <label><span id="lbl-dev-obs">Observaciones (opcional)</span>
+        <textarea id="dev-obs" rows="3" maxlength="500" placeholder="Ej. Portada intacta, páginas completas..." style="resize:vertical"></textarea>
+      </label>
+      <div class="m-err" id="err-dev"></div>
+      <div class="m-acc">
+        <button class="btn ok" type="submit">Confirmar devolución</button>
+        <button class="btn sec" type="button" id="cerrar-dev">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="hide" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let USER=null,loginModo='staff',META={},REPS=[],repSel=null,entSel=null,editId=null,urlBlob=null,DATOS=null,VISTA=[],tB=null,tC=null;
+const MAX=200;
+
+async function api(u,o){const r=await fetch(u,o);const t=await r.json().catch(()=>({}));if(!r.ok)throw new Error(t.error||'No se pudo completar la operación');return t}
+const json=(m,b)=>({method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+let tt;function aviso(t,ok){const e=$('#toast');e.textContent=t;e.className=ok?'ok':'err';clearTimeout(tt);tt=setTimeout(()=>e.classList.add('hide'),ok?3200:7000)}
+
+const GRUPOS={'Básico':'Básicos','Específico':'Específicos','Complejo':'Complejos','Control':'Control'};
+const COL={dias_retraso:'días de retraso',dias_deuda:'días de deuda',dias_vencido:'días vencido',anio:'año',anio_publicacion:'año',ejemplares_total:'total',ejemplares_disponibles:'disponibles',en_reserva:'en reserva',vence_retiro:'vence retiro',estado_devolucion:'condición',observaciones_devolucion:'observaciones',monto_dano:'cargo daño',motivo:'motivo'};
+const BADGE={ACTIVO:'ok',INACTIVO:'gris',DEVUELTO:'azul',VENCIDO:'mal',DISPONIBLE:'ok','POCAS UNIDADES':'amb',AGOTADO:'mal',PENDIENTE:'amb',COMPLETADA:'azul',CANCELADA:'gris',EXPIRADA:'mal',S:'ok',N:'mal',PRE:'azul',POS:'mor',ADMIN:'mor',BIBLIOTECARIO:'azul',BUENO:'ok',REGULAR:'amb',DANADO:'mal',PERDIDO:'mal',MORA:'amb',DANO:'mal',MORA_Y_DANO:'mal'};
+function celda(c,v){if(v==null)return '';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo','estado_devolucion','motivo'].includes(c)&&BADGE[s];
+ if(k){const lbl=c==='pagada'?(s==='S'?'Pagada':'Pendiente'):(c==='activo'?(s==='S'?'Sí':'No'):s);return `<span class="bd ${k}">${esc(lbl)}</span>`}
+ return esc(s)}
+
+/* ---------- sesión y navegación ---------- */
+const esStaff=()=>USER&&(USER.rol==='ADMIN'||USER.rol==='BIBLIOTECARIO');
+function actualizarUI(){
+ const st=esStaff(),so=USER&&USER.rol==='SOCIO';
+ $('#nav-socio').classList.toggle('hide',!so);
+ $('#nav-rep').classList.toggle('hide',!st);
+ $('#nav-mant').classList.toggle('hide',!st);
+ $$('.staff-only').forEach(x=>x.classList.toggle('hide',!st));
+ $('#hero-login').classList.toggle('hide',!!USER);
+ if(st)cargarKPIs();
+ if(USER){
+  $('#usr-bar').innerHTML=`<div class="usr-pill"><span>${esc(USER.nombre_completo)}</span><span class="usr-rol">${esc(USER.rol)}</span></div>
+   <button class="btn-hdr" id="btn-clave">Cambiar clave</button>
+   <button class="btn-hdr" id="btn-salir">Salir</button>`;
+  $('#btn-clave').onclick=()=>{$('#err-pass').textContent='';$('#f-pass').reset();$('#mod-pass').classList.remove('hide')};
+  $('#btn-salir').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});USER=null;META={};REPS=[];actualizarUI();ir('inicio');aviso('Sesión cerrada',true)};
+  if(st&&!REPS.length)api('/api/reportes').then(r=>{REPS=r;lista()}).catch(()=>{});
+ }else{
+  $('#usr-bar').innerHTML='<button class="btn-hdr pri" id="btn-abrir-login">Iniciar sesión</button>';
+  $('#btn-abrir-login').onclick=()=>abrirLogin('staff');
+ }
+}
+
+function ir(p){
+ if(p==='socio'&&(!USER||USER.rol!=='SOCIO'))return abrirLogin('socio');
+ if((p==='rep'||p==='mant')&&!esStaff())return abrirLogin('staff');
+ $$('#s-inicio,#s-cat,#s-socio,#s-rep,#s-mant').forEach(s=>s.classList.add('hide'));
+ $('#s-'+p).classList.remove('hide');
+ $$('#nav-main button').forEach(b=>b.classList.toggle('act',b.dataset.t===p));
+ if(p==='inicio'&&esStaff())cargarKPIs();
+ if(p==='cat')cargarCatalogo();
+ if(p==='socio')cargarPortalSocio();
+ if(p==='mant')cargarEntidad();
+ window.scrollTo(0,0);
+}
+$$('#nav-main button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
+$$('[data-t2]').forEach(b=>b.onclick=()=>ir(b.dataset.t2));
+$$('[data-ir]').forEach(b=>b.onclick=async()=>{ir('mant');await cargarEntidad(b.dataset.ir);if(b.dataset.nuevo)$('#m-nuevo').click()});
+
+/* ---------- modal login y clave ---------- */
+function setModoLogin(m){
+ loginModo=m;
+ $('#tab-staff').classList.toggle('act',m==='staff');
+ $('#tab-socio').classList.toggle('act',m==='socio');
+ $('#err-login').textContent='';
+ if(m==='socio'){
+  $('#lbl-usr').firstChild.textContent='Código de alumno';
+  $('#in-usr').placeholder='Ej. 20230001';
+  $('#hint-login').textContent='Si es tu primer ingreso, tu contraseña inicial es tu mismo código de alumno.';
+ }else{
+  $('#lbl-usr').firstChild.textContent='Usuario del personal';
+  $('#in-usr').placeholder='Ej. admin';
+  $('#hint-login').textContent='';
+ }
+}
+function abrirLogin(m='staff'){setModoLogin(m);$('#f-login').reset();$('#mod-login').classList.remove('hide');$('#in-usr').focus()}
+$('#hero-login').onclick=()=>abrirLogin('socio');
+$('#tab-staff').onclick=()=>setModoLogin('staff');
+$('#tab-socio').onclick=()=>setModoLogin('socio');
+$('#cerrar-login').onclick=()=>$('#mod-login').classList.add('hide');
+$('#cerrar-pass').onclick=()=>$('#mod-pass').classList.add('hide');
+
+$('#f-login').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-login').textContent='';
+ try{
+  const r=await api('/api/auth/login',json('POST',{modo:loginModo,usuario:$('#in-usr').value,password:$('#in-pwd').value}));
+  USER=r.usuario;$('#mod-login').classList.add('hide');actualizarUI();
+  aviso('Bienvenido, '+USER.nombre_completo,true);
+  if(USER.rol==='SOCIO')ir('socio');else ir('inicio');
+ }catch(e){$('#err-login').textContent=e.message}
+};
+
+$('#f-pass').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-pass').textContent='';
+ try{
+  await api('/api/auth/password',json('POST',{actual:$('#p-act').value,nueva:$('#p-new').value}));
+  $('#mod-pass').classList.add('hide');aviso('Contraseña actualizada correctamente',true);
+ }catch(e){$('#err-pass').textContent=e.message}
+};
+
+/* ---------- kpis inicio (solo personal) ---------- */
+async function cargarKPIs(){
+ if(!esStaff())return;
+ try{
+  const k=await api('/api/publico/resumen');
+  $('#k-titulos').textContent=k.total_titulos??0;
+  $('#k-disp').textContent=`${k.ejemplares_disponibles??0} / ${k.ejemplares_totales??0}`;
+  $('#k-act').textContent=k.prestamos_activos??0;
+  $('#k-venc').textContent=k.prestamos_vencidos??0;
+  $('#k-res').textContent=k.reservas_activas??0;
+  $('#k-soc').textContent=k.socios_activos??0;
+ }catch(_){}
+}
+
+/* ---------- catálogo público ---------- */
+async function cargarCatalogo(){
+ $('#c-tabla').innerHTML='<tr><td>Cargando catálogo...</td></tr>';
+ try{
+  const q=$('#c-bus').value.trim();
+  const d=await api('/api/publico/catalogo'+(q?'?q='+encodeURIComponent(q):''));
+  const filas=d.filas||[];
+  $('#c-count').textContent=`${filas.length} título(s) encontrado(s)`;
+  const cols=['isbn','titulo','autor','editorial','categoria','anio_publicacion','ejemplares_disponibles','ejemplares_total','en_reserva','disponibilidad'];
+  let h='<tr>'+cols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  filas.forEach(f=>{
+   const libres=Number(f.ejemplares_disponibles||0)-Number(f.en_reserva||0);
+   let acc;
+   if(USER&&USER.rol==='SOCIO'){
+    acc=`<button class="btn mini ${libres>0?'ok':'warn'}" data-res="${f.id_libro}">Reservar ejemplar</button>`;
+   }else if(!USER){
+    acc=`<button class="btn mini sec" data-logres="1">Reservar (ingresar)</button>`;
+   }else{
+    acc=libres>0?'<span style="color:var(--verde);font-size:12.5px;font-weight:600">Disponible en sala</span>':'<span style="color:var(--suave);font-size:12px">Sin stock libre</span>';
+   }
+   h+='<tr>'+cols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td>${acc}</td></tr>`;
+  });
+  if(!filas.length)h+=`<tr><td colspan="${cols.length+1}"><div class="vacio"><b>Sin resultados</b>No se encontraron libros para la búsqueda.</div></td></tr>`;
+  $('#c-tabla').innerHTML=h;
+  $('#c-tabla').onclick=async ev=>{
+   const b=ev.target.closest('button');if(!b)return;
+   if(b.dataset.logres)return abrirLogin('socio');
+   if(b.dataset.res){
+    try{await api('/api/socio/reservar',json('POST',{id_libro:Number(b.dataset.res)}));aviso('Reserva registrada. Queda pendiente de aprobación en biblioteca.',true);cargarCatalogo()}
+    catch(e){aviso(e.message,false)}
+   }
+  };
+ }catch(e){$('#c-tabla').innerHTML='';aviso(e.message,false)}
+}
+$('#c-bus').oninput=()=>{clearTimeout(tC);tC=setTimeout(cargarCatalogo,280)};
+
+/* ---------- portal del socio ---------- */
+async function cargarPortalSocio(){
+ if(!USER||USER.rol!=='SOCIO')return;
+ $('#sp-perfil').innerHTML=`<div><b>${esc(USER.nombre_completo)}</b> · Código: <b>${esc(USER.codigo_alumno)}</b> · Programa: ${esc(USER.programa||'General')} (${esc(USER.tipo||'PRE')})</div>`;
+ try{
+  const d=await api('/api/socio/resumen');
+  // Préstamos
+  const pr=d.prestamos.filas||[];
+  const pCols=['libro','autor','fecha_prestamo','fecha_vencimiento','fecha_devolucion','renovaciones','estado'];
+  let hp='<tr>'+pCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  pr.forEach(f=>{
+   const puedeRenovar=f.estado==='ACTIVO'&&Number(f.renovaciones)===0;
+   const btn=puedeRenovar?`<button class="btn mini ok" data-ren="${f.id_prestamo}">Renovar (+7 d)</button>`:'<span style="color:var(--suave);font-size:12px">-</span>';
+   hp+='<tr>'+pCols.map(c=>`<td>${c==='renovaciones'?`${f.renovaciones}/1`:celda(c,f[c])}</td>`).join('')+`<td>${btn}</td></tr>`;
+  });
+  if(!pr.length)hp+=`<tr><td colspan="${pCols.length+1}"><div class="vacio">No tienes préstamos registrados.</div></td></tr>`;
+  $('#sp-prestamos').innerHTML=hp;
+  $('#sp-prestamos').onclick=async ev=>{
+   const b=ev.target.closest('[data-ren]');if(!b)return;
+   try{await api(`/api/socio/prestamos/${b.dataset.ren}/renovar`,{method:'POST'});aviso('Préstamo renovado por 7 días adicionales',true);cargarPortalSocio()}
+   catch(e){aviso(e.message,false)}
+  };
+
+  // Reservas
+  const rs=d.reservas.filas||[];
+  const rCols=['libro','autor','fecha_reserva','vence_retiro','estado'];
+  let hr='<tr>'+rCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  rs.forEach(f=>{
+   const activa=f.estado==='PENDIENTE'||f.estado==='DISPONIBLE';
+   const btn=activa?`<button class="btn mini pel" data-can="${f.id_reserva}">Cancelar</button>`:'<span style="color:var(--suave);font-size:12px">-</span>';
+   hr+='<tr>'+rCols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td>${btn}</td></tr>`;
+  });
+  if(!rs.length)hr+=`<tr><td colspan="${rCols.length+1}"><div class="vacio">No tienes reservas registradas. Puedes reservar libros desde el Catálogo.</div></td></tr>`;
+  $('#sp-reservas').innerHTML=hr;
+  $('#sp-reservas').onclick=async ev=>{
+   const b=ev.target.closest('[data-can]');if(!b)return;
+   if(!confirm('¿Cancelar esta reserva?'))return;
+   try{await api(`/api/socio/reservas/${b.dataset.can}/cancelar`,{method:'POST'});aviso('Reserva cancelada',true);cargarPortalSocio()}
+   catch(e){aviso(e.message,false)}
+  };
+
+  // Multas
+  const mu=d.multas.filas||[];
+  const deuda=mu.filter(m=>m.pagada==='N').reduce((s,m)=>s+Number(m.monto||0),0);
+  $('#sp-deuda').className='bd '+(deuda>0?'mal':'ok');
+  $('#sp-deuda').textContent=deuda>0?`Deuda pendiente: S/ ${deuda.toFixed(2)}`:'Sin multas pendientes';
+  const mCols=['libro','dias_retraso','monto','fecha_multa','pagada','fecha_pago'];
+  let hm='<tr>'+mCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'</tr>';
+  mu.forEach(f=>{hm+='<tr>'+mCols.map(c=>`<td>${c==='monto'?'S/ '+Number(f[c]).toFixed(2):celda(c,f[c])}</td>`).join('')+'</tr>'});
+  if(!mu.length)hm+=`<tr><td colspan="${mCols.length}"><div class="vacio">No tienes historial de multas.</div></td></tr>`;
+  $('#sp-multas').innerHTML=hm;
+ }catch(e){aviso(e.message,false)}
+}
+
+/* ---------- reportes ---------- */
+function lista(){const q=norm($('#r-bus').value);let h='';
+ Object.keys(GRUPOS).forEach(g=>{const rs=REPS.filter(r=>r.tipo===g&&norm(r.id+' '+r.titulo+' '+r.descripcion).includes(q));if(!rs.length)return;
+  h+=`<h3>${GRUPOS[g]} (${rs.length})</h3>`+rs.map(r=>`<div class="it${repSel&&repSel.id===r.id?' sel':''}" data-id="${r.id}">${esc(r.titulo)}</div>`).join('')});
+ $('#lista-i').innerHTML=h||'<div class="vacio">Sin resultados.</div>';
+ $$('#lista-i .it').forEach(d=>d.onclick=()=>elegir(REPS.find(r=>r.id===d.dataset.id)))}
+$('#r-bus').oninput=lista;
+function elegir(r){repSel=r;lista();$('#r-vacio').classList.add('hide');$('#r-det').classList.remove('hide');
+ $('#r-tit').textContent=r.titulo;$('#r-desc').textContent=r.descripcion;$('#r-msg').textContent='';
+ $('#r-params').innerHTML=r.params.map(p=>{const hint=/\(([^)]*)\)/.exec(p.label);return `<label>${esc(p.label.split('(')[0].trim())}${p.required?' *':''}<input id="p-${p.name}" type="${p.type==='number'?'number':'text'}" ${p.required?'required':''}><small>${p.required?'Obligatorio':'Opcional'}${hint?' · '+esc(hint[1]):''}</small></label>`}).join('');
+ $$('#r-params input').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')ver()});
+ if(!r.params.some(p=>p.required))ver();else $('#visor').removeAttribute('src')}
+function url(x){const q=new URLSearchParams();repSel.params.forEach(p=>{const v=$('#p-'+p.name).value.trim();if(v!=='')q.set(p.name,v)});if(x)q.set(x,'1');const s=q.toString();return `/api/reportes/${repSel.id}/pdf`+(s?'?'+s:'')}
+async function ver(){if(!repSel)return;$('#r-msg').style.color='var(--suave)';$('#r-msg').textContent='Generando reporte...';
+ try{const r=await fetch(url());if(!r.ok){const t=await r.json().catch(()=>({}));throw new Error(t.error||'No se pudo generar el reporte')}
+  const b=await r.blob();if(urlBlob)URL.revokeObjectURL(urlBlob);urlBlob=URL.createObjectURL(b);$('#visor').src=urlBlob;$('#r-msg').textContent=''}
+ catch(e){$('#r-msg').style.color='var(--rojo)';$('#r-msg').textContent=e.message}}
+$('#r-ver').onclick=ver;$('#r-dl').onclick=()=>{if(repSel)location=url('download')};
+
+/* ---------- gestión de datos ---------- */
+async function opciones(c){if(c.ref){const d=await api('/api/'+c.ref.ent);return d.filas.map(f=>({v:f[c.ref.id],t:c.ref.label.map(k=>f[k]).join(' ')}))}return(c.opciones||[]).map(o=>({v:o,t:o}))}
+function combo(c,opts,fila){const w=document.createElement('div');w.style.position='relative';
+ const t=document.createElement('input');t.placeholder='Buscar...';t.autocomplete='off';
+ const h=document.createElement('input');h.type='hidden';h.name=c.name;const l=document.createElement('div');l.className='combo hide';
+ const P=opts.map(o=>({...o,n:norm(o.t)}));const pre=fila&&fila[c.name]!=null?opts.find(o=>String(o.v)===String(fila[c.name])):null;if(pre){h.value=pre.v;t.value=pre.t}
+ function mostrar(){const ts=norm(t.value).split(/\s+/).filter(Boolean);const r=P.filter(o=>ts.every(x=>o.n.includes(x))).slice(0,50);l.innerHTML='';
+  r.forEach(o=>{const d=document.createElement('div');d.textContent=o.t;d.onmousedown=e=>{e.preventDefault();h.value=o.v;t.value=o.t;l.classList.add('hide')};l.appendChild(d)});
+  if(!r.length)l.innerHTML='<div class="nv">Sin coincidencias</div>';l.classList.remove('hide')}
+ t.oninput=()=>{h.value='';mostrar()};t.onfocus=mostrar;t.onblur=()=>{l.classList.add('hide');if(!h.value)t.value=''};
+ t.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const p=l.querySelector('div:not(.nv)');if(p)p.dispatchEvent(new MouseEvent('mousedown'))}};
+ w.append(t,h,l);return w}
+
+async function formulario(fila){const e=META[entSel],f=$('#m-form');f.innerHTML=`<h3>${editId===null?'Nuevo registro':'Editar registro'} - ${esc(e.titulo)}</h3>`;
+ for(const c of e.campos){const l=document.createElement('label');const req=c.required||(editId===null&&c.reqCreate);l.innerHTML=esc(c.label)+(req?' *':'');let i;
+  if(c.ref)i=combo(c,await opciones(c),fila);
+  else if(c.opciones){i=document.createElement('select');if(!req)i.add(new Option('(sin elegir)',''));(await opciones(c)).forEach(o=>i.add(new Option(o.t,o.v)));i.name=c.name;if(fila&&fila[c.name]!=null)i.value=fila[c.name]}
+  else{i=document.createElement('input');i.type=c.ui==='date'?'date':(c.ui==='password'?'password':(c.type==='number'?'number':'text'));i.name=c.name;if(!c.hash&&fila&&fila[c.name]!=null)i.value=fila[c.name]}
+  l.appendChild(i);f.appendChild(l)}
+ const a=document.createElement('div');a.className='fa';a.innerHTML='<button class="btn" type="submit">Guardar</button><button class="btn sec" type="button" id="m-x">Cancelar</button>';f.appendChild(a);
+ $('#m-x').onclick=()=>f.classList.add('hide');f.classList.remove('hide');f.scrollIntoView({behavior:'smooth',block:'nearest'})}
+$('#m-form').onsubmit=async ev=>{ev.preventDefault();const b={};new FormData(ev.target).forEach((v,k)=>b[k]=v);
+ try{if(editId===null)await api('/api/'+entSel,json('POST',b));else await api(`/api/${entSel}/${editId}`,json('PUT',b));
+  aviso('Guardado correctamente',true);$('#m-form').classList.add('hide');editId=null;cargarTabla()}catch(e){aviso(e.message,false)}};
+$('#m-nuevo').onclick=()=>{editId=null;formulario(null)};
+$('#m-bus').oninput=()=>{if(META[entSel]&&META[entSel].buscar){clearTimeout(tB);tB=setTimeout(cargarTabla,300)}else pintar()};
+
+async function cargarEntidad(k){
+ if(!Object.keys(META).length){META=await api('/api/meta');$('#chips').innerHTML=Object.entries(META).map(([k,v])=>`<button class="chip" data-k="${k}">${esc(v.titulo)}</button>`).join('');
+  $$('.chip').forEach(c=>c.onclick=()=>cargarEntidad(c.dataset.k));entSel=Object.keys(META)[0]}
+ if(k){entSel=k;$('#m-bus').value='';$('#m-form').classList.add('hide')}
+ $$('.chip').forEach(c=>c.classList.toggle('act',c.dataset.k===entSel));
+ $('#m-nuevo').classList.toggle('hide',!META[entSel].puedeCrear);$('#m-nuevo').textContent='+ Nuevo '+(entSel==='prestamos'?'préstamo':(entSel==='reservas'?'reserva':'registro'));
+ await cargarTabla()}
+async function cargarTabla(){const e=META[entSel];$('#m-tabla').innerHTML='<tr><td>Cargando...</td></tr>';
+ try{const q=$('#m-bus').value.trim();DATOS=await api('/api/'+entSel+(e.buscar&&q?'?q='+encodeURIComponent(q):''));pintar()}catch(er){$('#m-tabla').innerHTML='';aviso(er.message,false)}}
+function pintar(){const e=META[entSel],t=$('#m-tabla'),cols=DATOS.columnas.filter(c=>!(e.ocultarCols||[]).includes(c));
+ const ts=e.buscar?[]:norm($('#m-bus').value).split(/\s+/).filter(Boolean);
+ const fl=ts.length?DATOS.filas.filter(f=>{const s=cols.map(c=>norm(f[c])).join(' ');return ts.every(x=>s.includes(x))}):DATOS.filas;
+ VISTA=fl.slice(0,MAX);
+ $('#m-count').textContent=fl.length>MAX?`Mostrando ${MAX} de ${fl.length} registros`:`${fl.length} registro(s)`+(e.buscar&&fl.length>=300?' (límite: 300)':'');
+ let h='<tr>'+cols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acciones</th></tr>';
+ VISTA.forEach((f,i)=>{h+='<tr>'+cols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td data-i="${i}">`;
+  let botones='';
+  if(e.puedeEditar)botones+='<button class="btn mini sec" data-a="edit" title="Editar">Editar</button>';
+  e.acciones.forEach(a=>{
+    if(a.clave==='renovar'&&!(f.estado==='ACTIVO'&&Number(f.renovaciones)===0))return;
+    if(a.clave==='devolver'&&f.estado==='DEVUELTO')return;
+    if(a.clave==='pagar'&&f.pagada!=='N')return;
+    if(a.clave==='aceptar'&&!(f.estado==='PENDIENTE'||f.estado==='DISPONIBLE'))return;
+    if(a.clave==='cancelar'&&!(f.estado==='PENDIENTE'||f.estado==='DISPONIBLE'))return;
+    const cls=a.clave==='cancelar'?'pel':(a.clave==='renovar'?'sec':'ok');
+    botones+=`<button class="btn mini ${cls}" data-a="${a.clave}" title="${esc(a.etiqueta)}">${esc(a.etiqueta)}</button>`;
+  });
+  if(e.puedeEliminar&&!(entSel==='multas'&&f.pagada==='S'))botones+='<button class="btn mini pel" data-a="del" title="Eliminar">Eliminar</button>';
+  h+=(botones||'<span style="color:var(--suave);font-size:12px">Sin acciones</span>')+'</td></tr>'});
+ if(!VISTA.length)h+=`<tr><td colspan="${cols.length+1}"><div class="vacio"><b>Sin registros</b>${$('#m-bus').value?'No se encontraron coincidencias para la búsqueda.':'No hay datos registrados.'}</div></td></tr>`;
+ t.innerHTML=h;
+ t.onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;const fila=VISTA[b.parentElement.dataset.i],id=fila[e.id];
+  try{if(b.dataset.a==='edit'){editId=id;await formulario(fila);return}
+   if(b.dataset.a==='devolver'){abrirModalDevolucion(fila);return}
+   if(b.dataset.a==='del'){if(!confirm('¿Confirmar eliminación del registro?'))return;await api(`/api/${entSel}/${id}`,{method:'DELETE'});aviso('Registro eliminado',true)}
+   else{
+    if(b.dataset.a==='cancelar'&&!confirm('¿Cancelar esta reserva?'))return;
+    const et=(e.acciones.find(a=>a.clave===b.dataset.a)||{}).etiqueta;
+    await api(`/api/${entSel}/${id}/${b.dataset.a}`,{method:'POST'});
+    const msgs={Devolver:'Devolución registrada',Renovar:'Préstamo renovado (+7 días)',Cobrar:'Multa cobrada',Cancelar:'Reserva cancelada','Aceptar préstamo':'Préstamo registrado a partir de la reserva'};
+    aviso(msgs[et]||'Operación completada',true);
+   }
+   cargarTabla()}catch(er){aviso(er.message,false)}}}
+
+/* ---------- modal devolución e inspección ---------- */
+let devPrestamoId=null;
+function actualizarCamposDevolucion(){
+ const est=$('#dev-estado').value;
+ const critico=est==='DANADO'||est==='PERDIDO';
+ $('#dev-dano-box').classList.toggle('hide',!critico);
+ $('#dev-monto').required=est==='PERDIDO';
+ if(!critico)$('#dev-monto').value='';
+ $('#lbl-dev-monto').firstChild.textContent=est==='PERDIDO'?'Costo de reposición del libro (S/) *':'Penalidad por reparación / daño (S/)';
+ $('#lbl-dev-obs').textContent=critico?'Observaciones detalladas del daño o pérdida *':'Observaciones (opcional)';
+ $('#dev-obs').required=critico;
+}
+function abrirModalDevolucion(fila){
+ devPrestamoId=fila.id_prestamo;
+ $('#dev-info').innerHTML=`<b>${esc(fila.libro)}</b><br>Socio: ${esc(fila.socio)} · Vencimiento: <b>${esc(fila.fecha_vencimiento)}</b>`;
+ const hoy=new Date().toLocaleDateString('en-CA');
+ const vencido=fila.fecha_vencimiento&&fila.fecha_vencimiento<hoy;
+ $('#dev-alerta-mora').classList.toggle('hide',!vencido);
+ if(vencido)$('#dev-alerta-mora').textContent='Préstamo vencido: se calculará automáticamente la multa por días de atraso.';
+ $('#f-devolver').reset();
+ $('#err-dev').textContent='';
+ actualizarCamposDevolucion();
+ $('#mod-devolver').classList.remove('hide');
+}
+$('#dev-estado').onchange=actualizarCamposDevolucion;
+$('#cerrar-dev').onclick=()=>$('#mod-devolver').classList.add('hide');
+$('#f-devolver').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-dev').textContent='';
+ try{
+  await api(`/api/prestamos/${devPrestamoId}/devolver`,json('POST',{
+   estado_devolucion:$('#dev-estado').value,
+   observaciones:$('#dev-obs').value.trim(),
+   monto_dano:$('#dev-monto').value===''?0:Number($('#dev-monto').value)
+  }));
+  $('#mod-devolver').classList.add('hide');
+  aviso('Devolución e inspección registradas correctamente',true);
+  cargarTabla();
+ }catch(er){$('#err-dev').textContent=er.message}
+};
+
+api('/api/sesion').then(s=>{USER=s.usuario;actualizarUI()}).catch(()=>{});
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteca - Sistema de gestión</title>
+<style>
+:root{--pino:#1e4f7a;--pino2:#153b5c;--laton:#197f98;--fondo:#eef3f8;--tarjeta:#fff;--linea:#d3dde8;--texto:#1b2733;--suave:#566779;--rojo:#b83a4b;--verde:#1f8a70;--azul:#245a9e}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,Segoe UI,Arial,sans-serif;color:var(--texto);background:var(--fondo)}
+h1,h2,h3{font-family:Georgia,'Times New Roman',serif;margin:0}
+header{background:var(--pino);color:#fff;display:flex;align-items:center;gap:24px;padding:0 24px;border-bottom:4px solid var(--laton);flex-wrap:wrap}
+.marca{display:flex;align-items:center;gap:10px;padding:12px 0}.marca b{font:600 21px Georgia,serif}.marca span{font-size:26px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#cfe0f0;padding:16px 14px 12px;font:600 15px system-ui;cursor:pointer;border-bottom:3px solid transparent}
+nav button:hover{color:#fff}nav button.act{color:#fff;border-bottom-color:var(--laton)}
+.usr-bar{margin-left:auto;display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px}
+.usr-pill{background:rgba(255,255,255,.14);padding:4px 11px;border-radius:16px;display:flex;align-items:center;gap:6px}
+.usr-rol{background:var(--laton);color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700}
+.btn-hdr{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);padding:6px 12px;border-radius:6px;font:600 13px system-ui;cursor:pointer}
+.btn-hdr:hover{background:rgba(255,255,255,.24)}
+.btn-hdr.pri{background:var(--laton);border-color:var(--laton)}
+main{max-width:1280px;margin:0 auto;padding:22px 24px 60px}
+.hide{display:none!important}
+.card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:18px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--laton);outline-offset:1px}
+input,select,textarea{padding:9px 11px;border:1px solid #b3c3d3;border-radius:6px;font:inherit;background:#fff;color:var(--texto);width:100%}
+.btn{background:var(--pino);color:#fff;border:0;padding:9px 16px;border-radius:6px;font:600 14px system-ui;cursor:pointer}
+.btn:hover{background:var(--pino2)}.btn.sec{background:#fff;color:var(--pino);border:1px solid var(--pino)}.btn.sec:hover{background:#e2edf8}
+.btn.mini{padding:4px 10px;font-size:12px;margin-right:4px}.btn.pel{background:#fff;color:var(--rojo);border:1px solid var(--rojo)}.btn.pel:hover{background:#fbe9ec}
+.btn.ok{background:var(--verde)}.btn.warn{background:#b9770e}
+/* inicio y kpis */
+.hero{background:var(--pino);color:#fff;border-radius:12px;padding:26px 32px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.hero h1{font-size:28px;margin-bottom:6px}.hero p{margin:0;max-width:65ch;color:#d6e6f5;font-size:15.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--tarjeta);border:1px solid var(--linea);border-left:4px solid var(--laton);border-radius:10px;padding:14px 16px}
+.kpi small{display:block;color:var(--suave);font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+.kpi b{display:block;font:700 24px Georgia,serif;color:var(--pino);margin-top:2px}
+.kpi.alerta{border-left-color:var(--rojo)}.kpi.alerta b{color:var(--rojo)}
+.pasos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0;counter-reset:p}
+.paso{counter-increment:p;position:relative;padding-top:30px}
+.paso:before{content:counter(p);position:absolute;top:-12px;left:16px;background:var(--laton);color:#fff;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 15px Georgia}
+.paso h3{font-size:17px;margin-bottom:4px}.paso p{margin:0 0 12px;color:var(--suave);font-size:14px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:850px){.dos{grid-template-columns:1fr}}
+.card h2{font-size:20px;margin-bottom:8px}.card ul{margin:6px 0 0;padding-left:20px}.card li{margin:4px 0}
+/* reportes */
+.rep{display:grid;grid-template-columns:340px 1fr;gap:18px}@media(max-width:950px){.rep{grid-template-columns:1fr}}
+.lista{padding:0;max-height:80vh;overflow:auto}.lista .bus{padding:12px;position:sticky;top:0;background:#fff;border-bottom:1px solid var(--linea)}
+.lista h3{padding:12px 14px 4px;font-size:15px;color:var(--pino);border-top:1px solid #edf2f7}
+.lista h3:first-child{border-top:0}
+.it{padding:8px 14px;cursor:pointer;border-left:4px solid transparent;font-size:14px}.it:hover{background:#eaf2fa}.it.sel{background:#dbeaf7;border-left-color:var(--laton);font-weight:600}
+.que{background:#f1f6fb;border-left:4px solid var(--laton);padding:10px 14px;border-radius:0 6px 6px 0;margin:10px 0;color:#2b3b4b}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}.params label{font-size:13px;font-weight:600}.params small{display:block;font-weight:400;color:var(--suave)}
+.acc{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+iframe{width:100%;height:68vh;border:1px solid var(--linea);border-radius:8px;background:#fafafa}
+.vacio{padding:46px 20px;text-align:center;color:var(--suave)}.vacio b{display:block;font:600 18px Georgia;color:var(--texto);margin-bottom:4px}
+/* mantenimiento y tablas */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{background:#fff;border:1px solid var(--linea);border-radius:20px;padding:7px 15px;cursor:pointer;font:600 14px system-ui;color:var(--texto)}
+.chip:hover{border-color:var(--pino)}.chip.act{background:var(--pino);color:#fff;border-color:var(--pino)}
+.barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.barra .bus{flex:1;min-width:260px;max-width:460px}#m-count,#c-count{color:var(--suave);font-size:13px}
+form.crud{background:#fff;border:2px solid var(--laton);border-radius:10px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+form.crud h3{grid-column:1/-1;font-size:18px}form.crud label{font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:4px}form.crud label small{font-weight:400;color:var(--suave)}
+form.crud .fa{grid-column:1/-1;display:flex;gap:8px}
+.tabla{overflow:auto;max-height:66vh;background:#fff;border:1px solid var(--linea);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th{position:sticky;top:0;background:var(--pino);color:#fff;text-align:left;padding:9px 10px;white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid #e4ebf2;white-space:nowrap}tr:nth-child(even) td{background:#f4f8fc}tr:hover td{background:#e3eef8}
+.bd{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}.bd.ok{background:#d9f2ee;color:#126b59}.bd.mal{background:#fbe3e7;color:#9b2536}.bd.gris{background:#e6ebf1;color:#4a5a6b}.bd.azul{background:#e1ecf9;color:#1d4a82}.bd.mor{background:#efe6f8;color:#5b2d86}.bd.amb{background:#fef3c7;color:#92400e}
+.combo{position:absolute;z-index:20;top:100%;left:0;right:0;background:#fff;border:1px solid #b3c3d3;border-radius:6px;max-height:230px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.combo div{padding:7px 10px;cursor:pointer;font-size:13.5px;font-weight:400}.combo div:hover{background:#dcebf7}.combo .nv{color:var(--suave);cursor:default}
+/* portal socio */
+.sec-sp{margin-bottom:20px}.sec-sp h2{font-size:19px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* modales */
+.modal-bg{position:fixed;inset:0;background:rgba(15,29,44,.58);display:grid;place-items:center;padding:16px;z-index:60}
+.modal{background:#fff;border-radius:12px;max-width:420px;width:100%;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,.3);border-top:4px solid var(--laton)}
+.modal h2{font-size:21px;margin-bottom:4px}.modal p{margin:0 0 14px;color:var(--suave);font-size:14px}
+.tabs-m{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--fondo);padding:4px;border-radius:8px;margin-bottom:14px}
+.tabs-m button{border:0;background:transparent;padding:8px;border-radius:6px;font:600 13.5px system-ui;cursor:pointer;color:var(--suave)}
+.tabs-m button.act{background:#fff;color:var(--pino);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.modal label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}.modal input,.modal select,.modal textarea{margin-top:4px}
+.modal .m-acc{display:flex;gap:8px;margin-top:14px}.modal .m-acc .btn{flex:1}
+.m-err{color:var(--rojo);font-size:13px;min-height:18px;margin-top:6px}
+#toast{position:fixed;right:20px;bottom:20px;max-width:380px;padding:12px 16px;border-radius:8px;color:#fff;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:70}
+#toast.ok{background:var(--verde)}#toast.err{background:var(--rojo)}
+@media(prefers-reduced-motion:no-preference){#toast{animation:sube .25s}@keyframes sube{from{transform:translateY(12px);opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca"><span>📚</span><b>Biblioteca</b></div>
+  <nav id="nav-main">
+    <button data-t="inicio" class="act">Inicio</button>
+    <button data-t="cat">Catálogo</button>
+    <button data-t="socio" class="hide" id="nav-socio">Mi Portal</button>
+    <button data-t="rep" class="hide" id="nav-rep">Reportes</button>
+    <button data-t="mant" class="hide" id="nav-mant">Gestión de datos</button>
+  </nav>
+  <div class="usr-bar" id="usr-bar">
+    <button class="btn-hdr pri" id="btn-abrir-login">Iniciar sesión</button>
+  </div>
+</header>
+<main>
+<!-- ===================== INICIO ===================== -->
+<section id="s-inicio">
+  <div class="hero">
+    <div>
+      <h1>Sistema de Gestión Bibliotecaria</h1>
+      <p>Consulta pública del catálogo en tiempo real, reservas en línea para estudiantes y administración integral de préstamos, multas y reportes PDF.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" style="background:var(--laton)" data-t2="cat">Explorar catálogo</button>
+      <button class="btn-hdr" id="hero-login">Acceso socios / personal</button>
+    </div>
+  </div>
+
+  <div class="kpis staff-only hide" id="kpi-grid">
+    <div class="kpi"><small>Títulos registrados</small><b id="k-titulos">-</b></div>
+    <div class="kpi"><small>Ejemplares disponibles</small><b id="k-disp">-</b></div>
+    <div class="kpi"><small>Préstamos activos</small><b id="k-act">-</b></div>
+    <div class="kpi alerta"><small>Préstamos vencidos</small><b id="k-venc">-</b></div>
+    <div class="kpi"><small>Reservas en curso</small><b id="k-res">-</b></div>
+    <div class="kpi"><small>Socios activos</small><b id="k-soc">-</b></div>
+  </div>
+
+  <div class="pasos staff-only hide">
+    <div class="card paso"><h3>Catálogo y socios</h3><p>Consulta de libros disponibles, autores y lectores registrados.</p><button class="btn sec" data-ir="libros">Ver libros</button></div>
+    <div class="card paso"><h3>Préstamos y renovaciones</h3><p>Asignación de ejemplares (14 días) y extensión de plazo.</p><button class="btn" data-ir="prestamos" data-nuevo="1">Nuevo préstamo</button></div>
+    <div class="card paso"><h3>Reservas en espera</h3><p>Revisión de solicitudes de alumnos y aprobación como préstamo.</p><button class="btn sec" data-ir="reservas">Ver reservas</button></div>
+    <div class="card paso"><h3>Multas y cobros</h3><p>Control de sanciones pendientes y registro de pagos.</p><button class="btn sec" data-ir="multas">Ver multas</button></div>
+  </div>
+
+  <div class="dos">
+    <div class="card"><h2>Políticas de préstamo, reservas y sanciones</h2><ul>
+      <li>Máximo <b>3 préstamos activos</b> simultáneos por socio (sin duplicar el mismo título).</li>
+      <li>Renovación única de <b>+7 días</b> si el préstamo está vigente y sin lista de espera.</li>
+      <li>Los socios activos pueden <b>reservar</b> títulos del catálogo para su aprobación en mostrador.</li>
+      <li>Tarifa por mora: <b>S/ 1.00/día</b> (Pregrado - PRE) y <b>S/ 1.50/día</b> (Posgrado - POS), con tope de <b>S/ 50.00</b>.</li></ul></div>
+    <div class="card"><h2>Accesos del sistema</h2><ul>
+      <li><b>Catálogo abierto:</b> cualquier visitante puede buscar títulos y verificar stock disponible.</li>
+      <li><b>Portal del Socio:</b> los estudiantes ingresan con su código de alumno para renovar préstamos, reservar libros y revisar multas.</li>
+      <li><b>Panel del Bibliotecario:</b> circulación, aprobación de reservas, mantenimiento y 35 reportes analíticos en PDF con auditoría por operador.</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== CATÁLOGO PÚBLICO ===================== -->
+<section id="s-cat" class="hide">
+  <div class="barra">
+    <input id="c-bus" class="bus" type="search" placeholder="Buscar por título, autor, ISBN, categoría o editorial..." autocomplete="off">
+    <span id="c-count"></span>
+  </div>
+  <div class="tabla"><table id="c-tabla"></table></div>
+</section>
+
+<!-- ===================== PORTAL DEL SOCIO ===================== -->
+<section id="s-socio" class="hide">
+  <div class="card sec-sp" id="sp-perfil" style="background:#f5f9fd"></div>
+  <div class="card sec-sp">
+    <h2>Mis préstamos <small style="font:400 13px system-ui;color:var(--suave)">Puedes renovar 1 vez (+7 días) antes del vencimiento si no hay reservas en espera</small></h2>
+    <div class="tabla"><table id="sp-prestamos"></table></div>
+  </div>
+  <div class="card sec-sp">
+    <h2>Mis reservas <small style="font:400 13px system-ui;color:var(--suave)">Estado de tus solicitudes de reserva</small></h2>
+    <div class="tabla"><table id="sp-reservas"></table></div>
+  </div>
+  <div class="card sec-sp">
+    <h2>Mis multas <span id="sp-deuda" class="bd gris"></span></h2>
+    <div class="tabla"><table id="sp-multas"></table></div>
+  </div>
+</section>
+
+<!-- ===================== REPORTES ===================== -->
+<section id="s-rep" class="rep hide">
+  <div class="card lista" id="lista"><div class="bus"><input id="r-bus" type="search" placeholder="Buscar reporte..." autocomplete="off"></div><div id="lista-i"></div></div>
+  <div class="card" id="visor-c">
+    <div id="r-vacio" class="vacio"><b>Selecciona un reporte</b>El documento PDF se generará en esta vista.</div>
+    <div id="r-det" class="hide">
+      <h2 id="r-tit"></h2>
+      <div class="que" id="r-desc"></div>
+      <div class="params" id="r-params"></div>
+      <div class="acc"><button class="btn" id="r-ver">Actualizar reporte</button><button class="btn sec" id="r-dl">Descargar PDF</button></div>
+      <div id="r-msg" style="min-height:22px;color:var(--rojo)"></div>
+      <iframe id="visor" title="Vista del reporte en PDF"></iframe>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== GESTIÓN ===================== -->
+<section id="s-mant" class="hide">
+  <div class="chips" id="chips"></div>
+  <div class="barra">
+    <input id="m-bus" class="bus" type="search" placeholder="Buscar por nombre, código, título..." autocomplete="off">
+    <button class="btn" id="m-nuevo">+ Nuevo</button><span id="m-count"></span>
+  </div>
+  <form id="m-form" class="crud hide"></form>
+  <div class="tabla"><table id="m-tabla"></table></div>
+</section>
+</main>
+
+<!-- ===================== MODAL LOGIN ===================== -->
+<div id="mod-login" class="modal-bg hide">
+  <div class="modal">
+    <h2>Iniciar sesión</h2>
+    <p id="login-sub">Ingresa con tu cuenta de personal o código de alumno.</p>
+    <div class="tabs-m">
+      <button type="button" id="tab-staff" class="act">Personal</button>
+      <button type="button" id="tab-socio">Estudiante / Socio</button>
+    </div>
+    <form id="f-login">
+      <label id="lbl-usr">Usuario<input id="in-usr" required autocomplete="username" placeholder="Ej. admin"></label>
+      <label>Contraseña<input id="in-pwd" type="password" required autocomplete="current-password"></label>
+      <small id="hint-login" style="color:var(--suave);display:block;margin-top:-4px"></small>
+      <div class="m-err" id="err-login"></div>
+      <div class="m-acc">
+        <button class="btn" type="submit">Entrar</button>
+        <button class="btn sec" type="button" id="cerrar-login">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL CAMBIAR CONTRASEÑA ===================== -->
+<div id="mod-pass" class="modal-bg hide">
+  <div class="modal">
+    <h2>Cambiar contraseña</h2>
+    <p>Actualiza tu clave personal de acceso al sistema.</p>
+    <form id="f-pass">
+      <label>Contraseña actual<input id="p-act" type="password" required></label>
+      <label>Nueva contraseña (mínimo 4 caracteres)<input id="p-new" type="password" minlength="4" required></label>
+      <div class="m-err" id="err-pass"></div>
+      <div class="m-acc">
+        <button class="btn" type="submit">Actualizar clave</button>
+        <button class="btn sec" type="button" id="cerrar-pass">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL DEVOLUCIÓN E INSPECCIÓN ===================== -->
+<div id="mod-devolver" class="modal-bg hide">
+  <div class="modal" style="max-width:480px">
+    <h2>Registrar devolución e inspección</h2>
+    <p id="dev-info"></p>
+    <div id="dev-alerta-mora" class="hide" style="background:#fbe3e7;color:#9b2536;padding:8px 12px;border-radius:6px;font-size:13px;font-weight:600;margin-bottom:12px"></div>
+    <form id="f-devolver">
+      <label>Estado físico del ejemplar *
+        <select id="dev-estado" required>
+          <option value="BUENO">Bueno — Sin daños (regresa a estantería)</option>
+          <option value="REGULAR">Regular — Desgaste leve (regresa a estantería)</option>
+          <option value="DANADO">Dañado — Requiere reparación (no regresa a stock)</option>
+          <option value="PERDIDO">Perdido — Baja definitiva del ejemplar</option>
+        </select>
+      </label>
+      <div id="dev-dano-box" class="hide">
+        <label id="lbl-dev-monto">Penalidad por daño o reposición (S/)
+          <input id="dev-monto" type="number" step="0.50" min="0" placeholder="Ej. 25.00">
+        </label>
+      </div>
+      <label><span id="lbl-dev-obs">Observaciones (opcional)</span>
+        <textarea id="dev-obs" rows="3" maxlength="500" placeholder="Ej. Portada intacta, páginas completas..." style="resize:vertical"></textarea>
+      </label>
+      <div class="m-err" id="err-dev"></div>
+      <div class="m-acc">
+        <button class="btn ok" type="submit">Confirmar devolución</button>
+        <button class="btn sec" type="button" id="cerrar-dev">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="hide" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let USER=null,loginModo='staff',META={},REPS=[],repSel=null,entSel=null,editId=null,urlBlob=null,DATOS=null,VISTA=[],tB=null,tC=null;
+const MAX=200;
+
+async function api(u,o){const r=await fetch(u,o);const t=await r.json().catch(()=>({}));if(!r.ok)throw new Error(t.error||'No se pudo completar la operación');return t}
+const json=(m,b)=>({method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+let tt;function aviso(t,ok){const e=$('#toast');e.textContent=t;e.className=ok?'ok':'err';clearTimeout(tt);tt=setTimeout(()=>e.classList.add('hide'),ok?3200:7000)}
+
+const GRUPOS={'Básico':'Básicos','Específico':'Específicos','Complejo':'Complejos','Control':'Control'};
+const COL={dias_retraso:'días de retraso',dias_deuda:'días de deuda',dias_vencido:'días vencido',anio:'año',anio_publicacion:'año',ejemplares_total:'total',ejemplares_disponibles:'disponibles',en_reserva:'en reserva',vence_retiro:'vence retiro',estado_devolucion:'condición',observaciones_devolucion:'observaciones',monto_dano:'cargo daño',motivo:'motivo'};
+const BADGE={ACTIVO:'ok',INACTIVO:'gris',DEVUELTO:'azul',VENCIDO:'mal',DISPONIBLE:'ok','POCAS UNIDADES':'amb',AGOTADO:'mal',PENDIENTE:'amb',COMPLETADA:'azul',CANCELADA:'gris',EXPIRADA:'mal',S:'ok',N:'mal',PRE:'azul',POS:'mor',ADMIN:'mor',BIBLIOTECARIO:'azul',BUENO:'ok',REGULAR:'amb',DANADO:'mal',PERDIDO:'mal',MORA:'amb',DANO:'mal',MORA_Y_DANO:'mal'};
+function celda(c,v){if(v==null)return '';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo','estado_devolucion','motivo'].includes(c)&&BADGE[s];
+ if(k){const lbl=c==='pagada'?(s==='S'?'Pagada':'Pendiente'):(c==='activo'?(s==='S'?'Sí':'No'):s);return `<span class="bd ${k}">${esc(lbl)}</span>`}
+ return esc(s)}
+
+/* ---------- sesión y navegación ---------- */
+const esStaff=()=>USER&&(USER.rol==='ADMIN'||USER.rol==='BIBLIOTECARIO');
+function actualizarUI(){
+ const st=esStaff(),so=USER&&USER.rol==='SOCIO';
+ $('#nav-socio').classList.toggle('hide',!so);
+ $('#nav-rep').classList.toggle('hide',!st);
+ $('#nav-mant').classList.toggle('hide',!st);
+ $$('.staff-only').forEach(x=>x.classList.toggle('hide',!st));
+ $('#hero-login').classList.toggle('hide',!!USER);
+ if(st)cargarKPIs();
+ if(USER){
+  $('#usr-bar').innerHTML=`<div class="usr-pill"><span>${esc(USER.nombre_completo)}</span><span class="usr-rol">${esc(USER.rol)}</span></div>
+   <button class="btn-hdr" id="btn-clave">Cambiar clave</button>
+   <button class="btn-hdr" id="btn-salir">Salir</button>`;
+  $('#btn-clave').onclick=()=>{$('#err-pass').textContent='';$('#f-pass').reset();$('#mod-pass').classList.remove('hide')};
+  $('#btn-salir').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});USER=null;META={};REPS=[];actualizarUI();ir('inicio');aviso('Sesión cerrada',true)};
+  if(st&&!REPS.length)api('/api/reportes').then(r=>{REPS=r;lista()}).catch(()=>{});
+ }else{
+  $('#usr-bar').innerHTML='<button class="btn-hdr pri" id="btn-abrir-login">Iniciar sesión</button>';
+  $('#btn-abrir-login').onclick=()=>abrirLogin('staff');
+ }
+}
+
+function ir(p){
+ if(p==='socio'&&(!USER||USER.rol!=='SOCIO'))return abrirLogin('socio');
+ if((p==='rep'||p==='mant')&&!esStaff())return abrirLogin('staff');
+ $$('#s-inicio,#s-cat,#s-socio,#s-rep,#s-mant').forEach(s=>s.classList.add('hide'));
+ $('#s-'+p).classList.remove('hide');
+ $$('#nav-main button').forEach(b=>b.classList.toggle('act',b.dataset.t===p));
+ if(p==='inicio'&&esStaff())cargarKPIs();
+ if(p==='cat')cargarCatalogo();
+ if(p==='socio')cargarPortalSocio();
+ if(p==='mant')cargarEntidad();
+ window.scrollTo(0,0);
+}
+$$('#nav-main button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
+$$('[data-t2]').forEach(b=>b.onclick=()=>ir(b.dataset.t2));
+$$('[data-ir]').forEach(b=>b.onclick=async()=>{ir('mant');await cargarEntidad(b.dataset.ir);if(b.dataset.nuevo)$('#m-nuevo').click()});
+
+/* ---------- modal login y clave ---------- */
+function setModoLogin(m){
+ loginModo=m;
+ $('#tab-staff').classList.toggle('act',m==='staff');
+ $('#tab-socio').classList.toggle('act',m==='socio');
+ $('#err-login').textContent='';
+ if(m==='socio'){
+  $('#lbl-usr').firstChild.textContent='Código de alumno';
+  $('#in-usr').placeholder='Ej. 20230001';
+  $('#hint-login').textContent='Si es tu primer ingreso, tu contraseña inicial es tu mismo código de alumno.';
+ }else{
+  $('#lbl-usr').firstChild.textContent='Usuario del personal';
+  $('#in-usr').placeholder='Ej. admin';
+  $('#hint-login').textContent='';
+ }
+}
+function abrirLogin(m='staff'){setModoLogin(m);$('#f-login').reset();$('#mod-login').classList.remove('hide');$('#in-usr').focus()}
+$('#hero-login').onclick=()=>abrirLogin('socio');
+$('#tab-staff').onclick=()=>setModoLogin('staff');
+$('#tab-socio').onclick=()=>setModoLogin('socio');
+$('#cerrar-login').onclick=()=>$('#mod-login').classList.add('hide');
+$('#cerrar-pass').onclick=()=>$('#mod-pass').classList.add('hide');
+
+$('#f-login').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-login').textContent='';
+ try{
+  const r=await api('/api/auth/login',json('POST',{modo:loginModo,usuario:$('#in-usr').value,password:$('#in-pwd').value}));
+  USER=r.usuario;$('#mod-login').classList.add('hide');actualizarUI();
+  aviso('Bienvenido, '+USER.nombre_completo,true);
+  if(USER.rol==='SOCIO')ir('socio');else ir('inicio');
+ }catch(e){$('#err-login').textContent=e.message}
+};
+
+$('#f-pass').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-pass').textContent='';
+ try{
+  await api('/api/auth/password',json('POST',{actual:$('#p-act').value,nueva:$('#p-new').value}));
+  $('#mod-pass').classList.add('hide');aviso('Contraseña actualizada correctamente',true);
+ }catch(e){$('#err-pass').textContent=e.message}
+};
+
+/* ---------- kpis inicio (solo personal) ---------- */
+async function cargarKPIs(){
+ if(!esStaff())return;
+ try{
+  const k=await api('/api/publico/resumen');
+  $('#k-titulos').textContent=k.total_titulos??0;
+  $('#k-disp').textContent=`${k.ejemplares_disponibles??0} / ${k.ejemplares_totales??0}`;
+  $('#k-act').textContent=k.prestamos_activos??0;
+  $('#k-venc').textContent=k.prestamos_vencidos??0;
+  $('#k-res').textContent=k.reservas_activas??0;
+  $('#k-soc').textContent=k.socios_activos??0;
+ }catch(_){}
+}
+
+/* ---------- catálogo público ---------- */
+async function cargarCatalogo(){
+ $('#c-tabla').innerHTML='<tr><td>Cargando catálogo...</td></tr>';
+ try{
+  const q=$('#c-bus').value.trim();
+  const d=await api('/api/publico/catalogo'+(q?'?q='+encodeURIComponent(q):''));
+  const filas=d.filas||[];
+  $('#c-count').textContent=`${filas.length} título(s) encontrado(s)`;
+  const cols=['isbn','titulo','autor','editorial','categoria','anio_publicacion','ejemplares_disponibles','ejemplares_total','en_reserva','disponibilidad'];
+  let h='<tr>'+cols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  filas.forEach(f=>{
+   const libres=Number(f.ejemplares_disponibles||0)-Number(f.en_reserva||0);
+   let acc;
+   if(USER&&USER.rol==='SOCIO'){
+    acc=`<button class="btn mini ${libres>0?'ok':'warn'}" data-res="${f.id_libro}">Reservar ejemplar</button>`;
+   }else if(!USER){
+    acc=`<button class="btn mini sec" data-logres="1">Reservar (ingresar)</button>`;
+   }else{
+    acc=libres>0?'<span style="color:var(--verde);font-size:12.5px;font-weight:600">Disponible en sala</span>':'<span style="color:var(--suave);font-size:12px">Sin stock libre</span>';
+   }
+   h+='<tr>'+cols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td>${acc}</td></tr>`;
+  });
+  if(!filas.length)h+=`<tr><td colspan="${cols.length+1}"><div class="vacio"><b>Sin resultados</b>No se encontraron libros para la búsqueda.</div></td></tr>`;
+  $('#c-tabla').innerHTML=h;
+  $('#c-tabla').onclick=async ev=>{
+   const b=ev.target.closest('button');if(!b)return;
+   if(b.dataset.logres)return abrirLogin('socio');
+   if(b.dataset.res){
+    try{await api('/api/socio/reservar',json('POST',{id_libro:Number(b.dataset.res)}));aviso('Reserva registrada. Queda pendiente de aprobación en biblioteca.',true);cargarCatalogo()}
+    catch(e){aviso(e.message,false)}
+   }
+  };
+ }catch(e){$('#c-tabla').innerHTML='';aviso(e.message,false)}
+}
+$('#c-bus').oninput=()=>{clearTimeout(tC);tC=setTimeout(cargarCatalogo,280)};
+
+/* ---------- portal del socio ---------- */
+async function cargarPortalSocio(){
+ if(!USER||USER.rol!=='SOCIO')return;
+ $('#sp-perfil').innerHTML=`<div><b>${esc(USER.nombre_completo)}</b> · Código: <b>${esc(USER.codigo_alumno)}</b> · Programa: ${esc(USER.programa||'General')} (${esc(USER.tipo||'PRE')})</div>`;
+ try{
+  const d=await api('/api/socio/resumen');
+  // Préstamos
+  const pr=d.prestamos.filas||[];
+  const pCols=['libro','autor','fecha_prestamo','fecha_vencimiento','fecha_devolucion','renovaciones','estado'];
+  let hp='<tr>'+pCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  pr.forEach(f=>{
+   const puedeRenovar=f.estado==='ACTIVO'&&Number(f.renovaciones)===0;
+   const btn=puedeRenovar?`<button class="btn mini ok" data-ren="${f.id_prestamo}">Renovar (+7 d)</button>`:'<span style="color:var(--suave);font-size:12px">-</span>';
+   hp+='<tr>'+pCols.map(c=>`<td>${c==='renovaciones'?`${f.renovaciones}/1`:celda(c,f[c])}</td>`).join('')+`<td>${btn}</td></tr>`;
+  });
+  if(!pr.length)hp+=`<tr><td colspan="${pCols.length+1}"><div class="vacio">No tienes préstamos registrados.</div></td></tr>`;
+  $('#sp-prestamos').innerHTML=hp;
+  $('#sp-prestamos').onclick=async ev=>{
+   const b=ev.target.closest('[data-ren]');if(!b)return;
+   try{await api(`/api/socio/prestamos/${b.dataset.ren}/renovar`,{method:'POST'});aviso('Préstamo renovado por 7 días adicionales',true);cargarPortalSocio()}
+   catch(e){aviso(e.message,false)}
+  };
+
+  // Reservas
+  const rs=d.reservas.filas||[];
+  const rCols=['libro','autor','fecha_reserva','vence_retiro','estado'];
+  let hr='<tr>'+rCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acción</th></tr>';
+  rs.forEach(f=>{
+   const activa=f.estado==='PENDIENTE'||f.estado==='DISPONIBLE';
+   const btn=activa?`<button class="btn mini pel" data-can="${f.id_reserva}">Cancelar</button>`:'<span style="color:var(--suave);font-size:12px">-</span>';
+   hr+='<tr>'+rCols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td>${btn}</td></tr>`;
+  });
+  if(!rs.length)hr+=`<tr><td colspan="${rCols.length+1}"><div class="vacio">No tienes reservas registradas. Puedes reservar libros desde el Catálogo.</div></td></tr>`;
+  $('#sp-reservas').innerHTML=hr;
+  $('#sp-reservas').onclick=async ev=>{
+   const b=ev.target.closest('[data-can]');if(!b)return;
+   if(!confirm('¿Cancelar esta reserva?'))return;
+   try{await api(`/api/socio/reservas/${b.dataset.can}/cancelar`,{method:'POST'});aviso('Reserva cancelada',true);cargarPortalSocio()}
+   catch(e){aviso(e.message,false)}
+  };
+
+  // Multas
+  const mu=d.multas.filas||[];
+  const deuda=mu.filter(m=>m.pagada==='N').reduce((s,m)=>s+Number(m.monto||0),0);
+  $('#sp-deuda').className='bd '+(deuda>0?'mal':'ok');
+  $('#sp-deuda').textContent=deuda>0?`Deuda pendiente: S/ ${deuda.toFixed(2)}`:'Sin multas pendientes';
+  const mCols=['libro','dias_retraso','monto','fecha_multa','pagada','fecha_pago'];
+  let hm='<tr>'+mCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'</tr>';
+  mu.forEach(f=>{hm+='<tr>'+mCols.map(c=>`<td>${c==='monto'?'S/ '+Number(f[c]).toFixed(2):celda(c,f[c])}</td>`).join('')+'</tr>'});
+  if(!mu.length)hm+=`<tr><td colspan="${mCols.length}"><div class="vacio">No tienes historial de multas.</div></td></tr>`;
+  $('#sp-multas').innerHTML=hm;
+ }catch(e){aviso(e.message,false)}
+}
+
+/* ---------- reportes ---------- */
+function lista(){const q=norm($('#r-bus').value);let h='';
+ Object.keys(GRUPOS).forEach(g=>{const rs=REPS.filter(r=>r.tipo===g&&norm(r.id+' '+r.titulo+' '+r.descripcion).includes(q));if(!rs.length)return;
+  h+=`<h3>${GRUPOS[g]} (${rs.length})</h3>`+rs.map(r=>`<div class="it${repSel&&repSel.id===r.id?' sel':''}" data-id="${r.id}">${esc(r.titulo)}</div>`).join('')});
+ $('#lista-i').innerHTML=h||'<div class="vacio">Sin resultados.</div>';
+ $$('#lista-i .it').forEach(d=>d.onclick=()=>elegir(REPS.find(r=>r.id===d.dataset.id)))}
+$('#r-bus').oninput=lista;
+function elegir(r){repSel=r;lista();$('#r-vacio').classList.add('hide');$('#r-det').classList.remove('hide');
+ $('#r-tit').textContent=r.titulo;$('#r-desc').textContent=r.descripcion;$('#r-msg').textContent='';
+ $('#r-params').innerHTML=r.params.map(p=>{const hint=/\(([^)]*)\)/.exec(p.label);return `<label>${esc(p.label.split('(')[0].trim())}${p.required?' *':''}<input id="p-${p.name}" type="${p.type==='number'?'number':'text'}" ${p.required?'required':''}><small>${p.required?'Obligatorio':'Opcional'}${hint?' · '+esc(hint[1]):''}</small></label>`}).join('');
+ $$('#r-params input').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')ver()});
+ if(!r.params.some(p=>p.required))ver();else $('#visor').removeAttribute('src')}
+function url(x){const q=new URLSearchParams();repSel.params.forEach(p=>{const v=$('#p-'+p.name).value.trim();if(v!=='')q.set(p.name,v)});if(x)q.set(x,'1');const s=q.toString();return `/api/reportes/${repSel.id}/pdf`+(s?'?'+s:'')}
+async function ver(){if(!repSel)return;$('#r-msg').style.color='var(--suave)';$('#r-msg').textContent='Generando reporte...';
+ try{const r=await fetch(url());if(!r.ok){const t=await r.json().catch(()=>({}));throw new Error(t.error||'No se pudo generar el reporte')}
+  const b=await r.blob();if(urlBlob)URL.revokeObjectURL(urlBlob);urlBlob=URL.createObjectURL(b);$('#visor').src=urlBlob;$('#r-msg').textContent=''}
+ catch(e){$('#r-msg').style.color='var(--rojo)';$('#r-msg').textContent=e.message}}
+$('#r-ver').onclick=ver;$('#r-dl').onclick=()=>{if(repSel)location=url('download')};
+
+/* ---------- gestión de datos ---------- */
+async function opciones(c){if(c.ref){const d=await api('/api/'+c.ref.ent);return d.filas.map(f=>({v:f[c.ref.id],t:c.ref.label.map(k=>f[k]).join(' ')}))}return(c.opciones||[]).map(o=>({v:o,t:o}))}
+function combo(c,opts,fila){const w=document.createElement('div');w.style.position='relative';
+ const t=document.createElement('input');t.placeholder='Buscar...';t.autocomplete='off';
+ const h=document.createElement('input');h.type='hidden';h.name=c.name;const l=document.createElement('div');l.className='combo hide';
+ const P=opts.map(o=>({...o,n:norm(o.t)}));const pre=fila&&fila[c.name]!=null?opts.find(o=>String(o.v)===String(fila[c.name])):null;if(pre){h.value=pre.v;t.value=pre.t}
+ function mostrar(){const ts=norm(t.value).split(/\s+/).filter(Boolean);const r=P.filter(o=>ts.every(x=>o.n.includes(x))).slice(0,50);l.innerHTML='';
+  r.forEach(o=>{const d=document.createElement('div');d.textContent=o.t;d.onmousedown=e=>{e.preventDefault();h.value=o.v;t.value=o.t;l.classList.add('hide')};l.appendChild(d)});
+  if(!r.length)l.innerHTML='<div class="nv">Sin coincidencias</div>';l.classList.remove('hide')}
+ t.oninput=()=>{h.value='';mostrar()};t.onfocus=mostrar;t.onblur=()=>{l.classList.add('hide');if(!h.value)t.value=''};
+ t.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const p=l.querySelector('div:not(.nv)');if(p)p.dispatchEvent(new MouseEvent('mousedown'))}};
+ w.append(t,h,l);return w}
+
+async function formulario(fila){const e=META[entSel],f=$('#m-form');f.innerHTML=`<h3>${editId===null?'Nuevo registro':'Editar registro'} - ${esc(e.titulo)}</h3>`;
+ for(const c of e.campos){const l=document.createElement('label');const req=c.required||(editId===null&&c.reqCreate);l.innerHTML=esc(c.label)+(req?' *':'');let i;
+  if(c.ref)i=combo(c,await opciones(c),fila);
+  else if(c.opciones){i=document.createElement('select');if(!req)i.add(new Option('(sin elegir)',''));(await opciones(c)).forEach(o=>i.add(new Option(o.t,o.v)));i.name=c.name;if(fila&&fila[c.name]!=null)i.value=fila[c.name]}
+  else{i=document.createElement('input');i.type=c.ui==='date'?'date':(c.ui==='password'?'password':(c.type==='number'?'number':'text'));i.name=c.name;if(!c.hash&&fila&&fila[c.name]!=null)i.value=fila[c.name]}
+  l.appendChild(i);f.appendChild(l)}
+ const a=document.createElement('div');a.className='fa';a.innerHTML='<button class="btn" type="submit">Guardar</button><button class="btn sec" type="button" id="m-x">Cancelar</button>';f.appendChild(a);
+ $('#m-x').onclick=()=>f.classList.add('hide');f.classList.remove('hide');f.scrollIntoView({behavior:'smooth',block:'nearest'})}
+$('#m-form').onsubmit=async ev=>{ev.preventDefault();const b={};new FormData(ev.target).forEach((v,k)=>b[k]=v);
+ try{if(editId===null)await api('/api/'+entSel,json('POST',b));else await api(`/api/${entSel}/${editId}`,json('PUT',b));
+  aviso('Guardado correctamente',true);$('#m-form').classList.add('hide');editId=null;cargarTabla()}catch(e){aviso(e.message,false)}};
+$('#m-nuevo').onclick=()=>{editId=null;formulario(null)};
+$('#m-bus').oninput=()=>{if(META[entSel]&&META[entSel].buscar){clearTimeout(tB);tB=setTimeout(cargarTabla,300)}else pintar()};
+
+async function cargarEntidad(k){
+ if(!Object.keys(META).length){META=await api('/api/meta');$('#chips').innerHTML=Object.entries(META).map(([k,v])=>`<button class="chip" data-k="${k}">${esc(v.titulo)}</button>`).join('');
+  $$('.chip').forEach(c=>c.onclick=()=>cargarEntidad(c.dataset.k));entSel=Object.keys(META)[0]}
+ if(k){entSel=k;$('#m-bus').value='';$('#m-form').classList.add('hide')}
+ $$('.chip').forEach(c=>c.classList.toggle('act',c.dataset.k===entSel));
+ $('#m-nuevo').classList.toggle('hide',!META[entSel].puedeCrear);$('#m-nuevo').textContent='+ Nuevo '+(entSel==='prestamos'?'préstamo':(entSel==='reservas'?'reserva':'registro'));
+ await cargarTabla()}
+async function cargarTabla(){const e=META[entSel];$('#m-tabla').innerHTML='<tr><td>Cargando...</td></tr>';
+ try{const q=$('#m-bus').value.trim();DATOS=await api('/api/'+entSel+(e.buscar&&q?'?q='+encodeURIComponent(q):''));pintar()}catch(er){$('#m-tabla').innerHTML='';aviso(er.message,false)}}
+function pintar(){const e=META[entSel],t=$('#m-tabla'),cols=DATOS.columnas.filter(c=>!(e.ocultarCols||[]).includes(c));
+ const ts=e.buscar?[]:norm($('#m-bus').value).split(/\s+/).filter(Boolean);
+ const fl=ts.length?DATOS.filas.filter(f=>{const s=cols.map(c=>norm(f[c])).join(' ');return ts.every(x=>s.includes(x))}):DATOS.filas;
+ VISTA=fl.slice(0,MAX);
+ $('#m-count').textContent=fl.length>MAX?`Mostrando ${MAX} de ${fl.length} registros`:`${fl.length} registro(s)`+(e.buscar&&fl.length>=300?' (límite: 300)':'');
+ let h='<tr>'+cols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'<th>Acciones</th></tr>';
+ VISTA.forEach((f,i)=>{h+='<tr>'+cols.map(c=>`<td>${celda(c,f[c])}</td>`).join('')+`<td data-i="${i}">`;
+  let botones='';
+  if(e.puedeEditar)botones+='<button class="btn mini sec" data-a="edit" title="Editar">Editar</button>';
+  e.acciones.forEach(a=>{
+    if(a.clave==='renovar'&&!(f.estado==='ACTIVO'&&Number(f.renovaciones)===0))return;
+    if(a.clave==='devolver'&&f.estado==='DEVUELTO')return;
+    if(a.clave==='pagar'&&f.pagada!=='N')return;
+    if(a.clave==='aceptar'&&!(f.estado==='PENDIENTE'||f.estado==='DISPONIBLE'))return;
+    if(a.clave==='cancelar'&&!(f.estado==='PENDIENTE'||f.estado==='DISPONIBLE'))return;
+    const cls=a.clave==='cancelar'?'pel':(a.clave==='renovar'?'sec':'ok');
+    botones+=`<button class="btn mini ${cls}" data-a="${a.clave}" title="${esc(a.etiqueta)}">${esc(a.etiqueta)}</button>`;
+  });
+  if(e.puedeEliminar&&!(entSel==='multas'&&f.pagada==='S'))botones+='<button class="btn mini pel" data-a="del" title="Eliminar">Eliminar</button>';
+  h+=(botones||'<span style="color:var(--suave);font-size:12px">Sin acciones</span>')+'</td></tr>'});
+ if(!VISTA.length)h+=`<tr><td colspan="${cols.length+1}"><div class="vacio"><b>Sin registros</b>${$('#m-bus').value?'No se encontraron coincidencias para la búsqueda.':'No hay datos registrados.'}</div></td></tr>`;
+ t.innerHTML=h;
+ t.onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;const fila=VISTA[b.parentElement.dataset.i],id=fila[e.id];
+  try{if(b.dataset.a==='edit'){editId=id;await formulario(fila);return}
+   if(b.dataset.a==='devolver'){abrirModalDevolucion(fila);return}
+   if(b.dataset.a==='del'){if(!confirm('¿Confirmar eliminación del registro?'))return;await api(`/api/${entSel}/${id}`,{method:'DELETE'});aviso('Registro eliminado',true)}
+   else{
+    if(b.dataset.a==='cancelar'&&!confirm('¿Cancelar esta reserva?'))return;
+    const et=(e.acciones.find(a=>a.clave===b.dataset.a)||{}).etiqueta;
+    await api(`/api/${entSel}/${id}/${b.dataset.a}`,{method:'POST'});
+    const msgs={Devolver:'Devolución registrada',Renovar:'Préstamo renovado (+7 días)',Cobrar:'Multa cobrada',Cancelar:'Reserva cancelada','Aceptar préstamo':'Préstamo registrado a partir de la reserva'};
+    aviso(msgs[et]||'Operación completada',true);
+   }
+   cargarTabla()}catch(er){aviso(er.message,false)}}}
+
+/* ---------- modal devolución e inspección ---------- */
+let devPrestamoId=null;
+function actualizarCamposDevolucion(){
+ const est=$('#dev-estado').value;
+ const critico=est==='DANADO'||est==='PERDIDO';
+ $('#dev-dano-box').classList.toggle('hide',!critico);
+ $('#dev-monto').required=est==='PERDIDO';
+ if(!critico)$('#dev-monto').value='';
+ $('#lbl-dev-monto').firstChild.textContent=est==='PERDIDO'?'Costo de reposición del libro (S/) *':'Penalidad por reparación / daño (S/)';
+ $('#lbl-dev-obs').textContent=critico?'Observaciones detalladas del daño o pérdida *':'Observaciones (opcional)';
+ $('#dev-obs').required=critico;
+}
+function abrirModalDevolucion(fila){
+ devPrestamoId=fila.id_prestamo;
+ $('#dev-info').innerHTML=`<b>${esc(fila.libro)}</b><br>Socio: ${esc(fila.socio)} · Vencimiento: <b>${esc(fila.fecha_vencimiento)}</b>`;
+ const hoy=new Date().toLocaleDateString('en-CA');
+ const vencido=fila.fecha_vencimiento&&fila.fecha_vencimiento<hoy;
+ $('#dev-alerta-mora').classList.toggle('hide',!vencido);
+ if(vencido)$('#dev-alerta-mora').textContent='Préstamo vencido: se calculará automáticamente la multa por días de atraso.';
+ $('#f-devolver').reset();
+ $('#err-dev').textContent='';
+ actualizarCamposDevolucion();
+ $('#mod-devolver').classList.remove('hide');
+}
+$('#dev-estado').onchange=actualizarCamposDevolucion;
+$('#cerrar-dev').onclick=()=>$('#mod-devolver').classList.add('hide');
+$('#f-devolver').onsubmit=async ev=>{
+ ev.preventDefault();$('#err-dev').textContent='';
+ try{
+  await api(`/api/prestamos/${devPrestamoId}/devolver`,json('POST',{
+   estado_devolucion:$('#dev-estado').value,
+   observaciones:$('#dev-obs').value.trim(),
+   monto_dano:$('#dev-monto').value===''?0:Number($('#dev-monto').value)
+  }));
+  $('#mod-devolver').classList.add('hide');
+  aviso('Devolución e inspección registradas correctamente',true);
+  cargarTabla();
+ }catch(er){$('#err-dev').textContent=er.message}
+};
 
 api('/api/sesion').then(s=>{USER=s.usuario;actualizarUI()}).catch(()=>{});
 </script>

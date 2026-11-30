@@ -257,7 +257,13 @@ app.post('/api/:ent/:id/:accion', requireStaff, h(async (req, res) => {
   const e = entidad(req.params.ent, req.user);
   const a = (e.acciones || {})[req.params.accion];
   if (!a) throw falla(404, 'Acción no encontrada');
-  await db.llamar(a.proc, [idParam(req.params.id)], false, auditId(req));
+  const extraParams = (a.params || []).map(c => {
+    const val = (req.body || {})[c.name];
+    const vacio = val === undefined || val === null || val === '';
+    if (c.required && vacio) throw falla(400, `Falta "${c.label}"`);
+    return db.enlazar(c, vacio ? null : val);
+  });
+  await db.llamar(a.proc, [idParam(req.params.id), ...extraParams], false, auditId(req));
   res.json({ ok: true });
 }));
 

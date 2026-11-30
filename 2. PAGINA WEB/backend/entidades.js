@@ -46,7 +46,15 @@ module.exports = {
     listar: 'sp_prestamos_listar', buscar: true, crear: 'sp_prestamos_registrar', eliminar: 'sp_prestamos_eliminar',
     acciones: {
       renovar: { proc: 'sp_prestamos_renovar', etiqueta: 'Renovar' },
-      devolver: { proc: 'sp_prestamos_devolver', etiqueta: 'Devolver' }
+      devolver: {
+        proc: 'sp_prestamos_devolver',
+        etiqueta: 'Devolver',
+        params: [
+          f('estado_devolucion', 'Estado del libro', S, { required: true }),
+          f('observaciones', 'Observaciones', S),
+          f('monto_dano', 'Penalidad por daño o reposición (S/)', N)
+        ]
+      }
     },
     campos: [
       f('id_libro', 'Libro', N, { required: true, ref: { ent: 'libros', id: 'id_libro', label: ['titulo'] } }),

@@ -1,0 +1,148 @@
+-- 1. Ampliar PRESTAMOS con estado de recepción y observaciones
+ALTER TABLE prestamos ADD (
+  estado_devolucion        VARCHAR2(15) CHECK (estado_devolucion IN ('BUENO', 'REGULAR', 'DANADO', 'PERDIDO')),
+  observaciones_devolucion VARCHAR2(500)
+);
+
+-- 2. Ampliar MULTAS para distinguir motivo y cargo por daño/reposición
+ALTER TABLE multas ADD (
+  motivo     VARCHAR2(20) DEFAULT 'MORA' NOT NULL CHECK (motivo IN ('MORA', 'DANO', 'PERDIDO', 'MORA_Y_DANO')),
+  monto_dano NUMBER(8,2)  DEFAULT 0      NOT NULL CHECK (monto_dano >= 0)
+);
+
+-- 3. Actualizar procedimiento de devolución con inspección física
+CREATE OR REPLACE PROCEDURE sp_prestamos_devolver(
+  p_id                NUMBER,
+  p_estado_devolucion VARCHAR2 DEFAULT 'BUENO',
+  p_observaciones     VARCHAR2 DEFAULT NULL,
+  p_monto_dano        NUMBER   DEFAULT 0
+) IS
+  v_libro       NUMBER;
+  v_socio       NUMBER;
+  v_venc        DATE;
+  v_estado      VARCHAR2(10);
+  v_tipo        VARCHAR2(3);
+  v_atraso      NUMBER;
+  v_mora        NUMBER(8,2) := 0;
+  v_dano        NUMBER(8,2) := NVL(p_monto_dano, 0);
+  v_total_multa NUMBER(8,2) := 0;
+  v_est_dev     VARCHAR2(15) := UPPER(TRIM(NVL(p_estado_devolucion, 'BUENO')));
+  v_obs         VARCHAR2(500) := TRIM(p_observaciones);
+  v_motivo      VARCHAR2(20);
+BEGIN
+  IF v_est_dev NOT IN ('BUENO', 'REGULAR', 'DANADO', 'PERDIDO') THEN
+    RAISE_APPLICATION_ERROR(-20020, 'Estado de devolución inválido (use BUENO, REGULAR, DANADO o PERDIDO)');
+  END IF;
+
+  IF v_est_dev IN ('DANADO', 'PERDIDO') AND (v_obs IS NULL OR LENGTH(v_obs) < 5) THEN
+    RAISE_APPLICATION_ERROR(-20021, 'Debe ingresar una observación detallando el daño o pérdida del ejemplar');
+  END IF;
+
+  IF v_dano < 0 THEN
+    RAISE_APPLICATION_ERROR(-20022, 'La penalidad por daño o reposición no puede ser negativa');
+  END IF;
+
+  IF v_est_dev IN ('BUENO', 'REGULAR') AND v_dano > 0 THEN
+    RAISE_APPLICATION_ERROR(-20023, 'No corresponde cobrar cargo por daño si el ejemplar está en estado BUENO o REGULAR');
+  END IF;
+
+  IF v_est_dev = 'PERDIDO' AND v_dano <= 0 THEN
+    RAISE_APPLICATION_ERROR(-20024, 'Debe ingresar el costo de reposición cuando el libro se reporta como PERDIDO');
+  END IF;
+
+  SELECT id_libro, id_socio, fecha_vencimiento, estado
+    INTO v_libro, v_socio, v_venc, v_estado
+    FROM prestamos
+   WHERE id_prestamo = p_id FOR UPDATE;
+
+  IF v_estado = 'DEVUELTO' THEN
+    RAISE_APPLICATION_ERROR(-20013, 'El préstamo ya fue devuelto');
+  END IF;
+
+  UPDATE prestamos
+     SET estado = 'DEVUELTO',
+         fecha_devolucion = SYSDATE,
+         estado_devolucion = v_est_dev,
+         observaciones_devolucion = v_obs
+   WHERE id_prestamo = p_id;
+
+  -- Gestión de inventario según estado físico del ejemplar
+  IF v_est_dev IN ('BUENO', 'REGULAR') THEN
+    UPDATE libros
+       SET ejemplares_disponibles = ejemplares_disponibles + 1
+     WHERE id_libro = v_libro;
+  ELSIF v_est_dev = 'PERDIDO' THEN
+    UPDATE libros
+       SET ejemplares_total = GREATEST(ejemplares_total - 1, 0)
+     WHERE id_libro = v_libro;
+  END IF;
+
+  -- Cálculo consolidado de multa (atraso + daño/reposición)
+  v_atraso := fn_dias_atraso(v_venc, SYSDATE);
+  IF v_atraso > 0 THEN
+    SELECT tipo INTO v_tipo FROM socios WHERE id_socio = v_socio;
+    v_mora := fn_calcular_multa(v_atraso, v_tipo);
+  END IF;
+
+  v_total_multa := v_mora + v_dano;
+  IF v_total_multa > 0 THEN
+    IF v_mora > 0 AND v_dano > 0 THEN
+      v_motivo := 'MORA_Y_DANO';
+    ELSIF v_est_dev = 'PERDIDO' THEN
+      v_motivo := 'PERDIDO';
+    ELSIF v_dano > 0 THEN
+      v_motivo := 'DANO';
+    ELSE
+      v_motivo := 'MORA';
+    END IF;
+
+    INSERT INTO multas(id_prestamo, dias_atraso, monto, monto_dano, motivo, fecha_multa)
+    VALUES (p_id, v_atraso, v_total_multa, v_dano, v_motivo, SYSDATE);
+  END IF;
+
+  COMMIT;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Préstamo no encontrado');
+END;
+/
+
+-- 4. Mostrar condición y observaciones en el listado de préstamos
+CREATE OR REPLACE PROCEDURE sp_prestamos_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT p.id_prestamo, l.titulo libro, s.nombres || ' ' || s.apellidos socio,
+           TO_CHAR(p.fecha_prestamo,'YYYY-MM-DD') fecha_prestamo,
+           TO_CHAR(p.fecha_vencimiento,'YYYY-MM-DD') fecha_vencimiento,
+           TO_CHAR(p.fecha_devolucion,'YYYY-MM-DD') fecha_devolucion,
+           p.renovaciones, p.estado, p.estado_devolucion, p.observaciones_devolucion
+    FROM prestamos p
+    JOIN libros l ON l.id_libro = p.id_libro
+    JOIN socios s ON s.id_socio = p.id_socio
+    WHERE p_buscar IS NULL
+       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || p.estado || ' ' || NVL(p.estado_devolucion,''))
+          LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+    ORDER BY p.fecha_prestamo DESC, p.id_prestamo DESC
+    FETCH FIRST 300 ROWS ONLY;
+END;
+/
+
+-- 5. Mostrar motivo y cargo por daño en el listado de multas
+CREATE OR REPLACE PROCEDURE sp_multas_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT m.id_multa, s.codigo_alumno, s.nombres || ' ' || s.apellidos socio, l.titulo libro,
+           m.motivo, m.dias_atraso, m.monto_dano, m.monto,
+           TO_CHAR(m.fecha_multa,'YYYY-MM-DD') fecha_multa,
+           m.pagada, TO_CHAR(m.fecha_pago,'YYYY-MM-DD') fecha_pago
+    FROM multas m
+    JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+    JOIN socios s    ON s.id_socio = p.id_socio
+    JOIN libros l    ON l.id_libro = p.id_libro
+    WHERE p_buscar IS NULL
+       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || m.motivo)
+          LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
+    ORDER BY m.fecha_multa DESC, m.id_multa DESC
+    FETCH FIRST 300 ROWS ONLY;
+END;
+/
