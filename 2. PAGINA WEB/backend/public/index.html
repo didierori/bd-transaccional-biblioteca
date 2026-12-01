@@ -283,8 +283,9 @@ let tt;function aviso(t,ok){const e=$('#toast');e.textContent=t;e.className=ok?'
 const GRUPOS={'Básico':'Básicos','Específico':'Específicos','Complejo':'Complejos','Control':'Control'};
 const COL={dias_retraso:'días de retraso',dias_deuda:'días de deuda',dias_vencido:'días vencido',anio:'año',anio_publicacion:'año',ejemplares_total:'total',ejemplares_disponibles:'disponibles',en_reserva:'en reserva',vence_retiro:'vence retiro',estado_devolucion:'condición',observaciones_devolucion:'observaciones',monto_dano:'cargo daño',motivo:'motivo'};
 const BADGE={ACTIVO:'ok',INACTIVO:'gris',DEVUELTO:'azul',VENCIDO:'mal',DISPONIBLE:'ok','POCAS UNIDADES':'amb',AGOTADO:'mal',PENDIENTE:'amb',COMPLETADA:'azul',CANCELADA:'gris',EXPIRADA:'mal',S:'ok',N:'mal',PRE:'azul',POS:'mor',ADMIN:'mor',BIBLIOTECARIO:'azul',BUENO:'ok',REGULAR:'amb',DANADO:'mal',PERDIDO:'mal',MORA:'amb',DANO:'mal',MORA_Y_DANO:'mal'};
-function celda(c,v){if(v==null)return '';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo','estado_devolucion','motivo'].includes(c)&&BADGE[s];
+function celda(c,v){if(v==null||v==='')return c==='observaciones_devolucion'?'<span style="color:var(--suave)">-</span>':'';const s=String(v),k=['estado','pagada','tipo','disponibilidad','rol','activo','estado_devolucion','motivo'].includes(c)&&BADGE[s];
  if(k){const lbl=c==='pagada'?(s==='S'?'Pagada':'Pendiente'):(c==='activo'?(s==='S'?'Sí':'No'):s);return `<span class="bd ${k}">${esc(lbl)}</span>`}
+ if(c==='observaciones_devolucion')return `<div style="white-space:normal;min-width:180px;max-width:280px;line-height:1.35">${esc(s)}</div>`;
  return esc(s)}
 
 /* ---------- sesión y navegación ---------- */
@@ -463,9 +464,9 @@ async function cargarPortalSocio(){
   const deuda=mu.filter(m=>m.pagada==='N').reduce((s,m)=>s+Number(m.monto||0),0);
   $('#sp-deuda').className='bd '+(deuda>0?'mal':'ok');
   $('#sp-deuda').textContent=deuda>0?`Deuda pendiente: S/ ${deuda.toFixed(2)}`:'Sin multas pendientes';
-  const mCols=['libro','dias_retraso','monto','fecha_multa','pagada','fecha_pago'];
+  const mCols=['libro','motivo','dias_retraso','monto_dano','monto','observaciones_devolucion','fecha_multa','pagada','fecha_pago'];
   let hm='<tr>'+mCols.map(c=>`<th>${esc(COL[c]||c.replace(/_/g,' '))}</th>`).join('')+'</tr>';
-  mu.forEach(f=>{hm+='<tr>'+mCols.map(c=>`<td>${c==='monto'?'S/ '+Number(f[c]).toFixed(2):celda(c,f[c])}</td>`).join('')+'</tr>'});
+  mu.forEach(f=>{hm+='<tr>'+mCols.map(c=>`<td>${(c==='monto'||c==='monto_dano')?'S/ '+Number(f[c]||0).toFixed(2):celda(c,f[c])}</td>`).join('')+'</tr>'});
   if(!mu.length)hm+=`<tr><td colspan="${mCols.length}"><div class="vacio">No tienes historial de multas.</div></td></tr>`;
   $('#sp-multas').innerHTML=hm;
  }catch(e){aviso(e.message,false)}

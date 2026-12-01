@@ -127,12 +127,13 @@ BEGIN
 END;
 /
 
--- 5. Mostrar motivo y cargo por daño en el listado de multas
+-- 5. Mostrar motivo, cargo por daño y observaciones en el listado de multas (Admin / Bibliotecario)
 CREATE OR REPLACE PROCEDURE sp_multas_listar(p_buscar VARCHAR2, p_cur OUT SYS_REFCURSOR) IS
 BEGIN
   OPEN p_cur FOR
     SELECT m.id_multa, s.codigo_alumno, s.nombres || ' ' || s.apellidos socio, l.titulo libro,
            m.motivo, m.dias_atraso, m.monto_dano, m.monto,
+           p.observaciones_devolucion,
            TO_CHAR(m.fecha_multa,'YYYY-MM-DD') fecha_multa,
            m.pagada, TO_CHAR(m.fecha_pago,'YYYY-MM-DD') fecha_pago
     FROM multas m
@@ -140,9 +141,37 @@ BEGIN
     JOIN socios s    ON s.id_socio = p.id_socio
     JOIN libros l    ON l.id_libro = p.id_libro
     WHERE p_buscar IS NULL
-       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || m.motivo)
+       OR UPPER(l.titulo || ' ' || s.nombres || ' ' || s.apellidos || ' ' || s.codigo_alumno || ' ' || m.motivo || ' ' || NVL(p.observaciones_devolucion,''))
           LIKE '%' || UPPER(TRIM(p_buscar)) || '%'
     ORDER BY m.fecha_multa DESC, m.id_multa DESC
     FETCH FIRST 300 ROWS ONLY;
+END;
+/
+
+-- 6. Mostrar motivo, cargo por daño y observaciones en Mi Portal (Socio)
+CREATE OR REPLACE PROCEDURE sp_socio_mis_multas(p_id_socio NUMBER, p_cur OUT SYS_REFCURSOR) IS
+BEGIN
+  OPEN p_cur FOR
+    SELECT m.id_multa,
+           l.titulo AS libro,
+           NVL(m.motivo, 'MORA') AS motivo,
+           m.dias_atraso AS dias_retraso,
+           NVL(m.monto_dano, 0) AS monto_dano,
+           m.monto,
+           p.observaciones_devolucion,
+           TO_CHAR(m.fecha_multa, 'YYYY-MM-DD') AS fecha_multa,
+           m.pagada,
+           TO_CHAR(m.fecha_pago, 'YYYY-MM-DD') AS fecha_pago
+      FROM multas m
+      JOIN prestamos p ON p.id_prestamo = m.id_prestamo
+      JOIN libros l    ON l.id_libro = p.id_libro
+     WHERE p.id_socio = p_id_socio
+     ORDER BY m.pagada ASC, m.fecha_multa DESC, m.id_multa DESC;
+END;
+/
+
+-- 7. Recompilar objetos invalidados por las alteraciones de tablas (ALTER TABLE)
+BEGIN
+  DBMS_UTILITY.compile_schema(schema => USER, compile_all => FALSE);
 END;
 /
